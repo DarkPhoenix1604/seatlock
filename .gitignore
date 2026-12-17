@@ -1,0 +1,23 @@
+# Secrets never enter git; .env.example documents what is needed.
+.env
+.env.*
+!.env.example
+
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+coverage.xml
+
+node_modules/
+.next/
+out/
+*.tsbuildinfo
+next-env.d.ts
+
+loadtest/results/
+.DS_Store

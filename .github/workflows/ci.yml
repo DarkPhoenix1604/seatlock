@@ -1,0 +1,26 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+      - run: uv run mypy
+      # testcontainers starts real Postgres and Redis on the runner's Docker.
+      - run: uv run pytest --cov --cov-report=term-missing
+      - name: Services coverage must stay at or above 90%
+        run: uv run coverage report --include='*/services/*' --fail-under=90

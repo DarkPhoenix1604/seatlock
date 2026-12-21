@@ -142,7 +142,6 @@
   --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
 
   --animate-shimmer: shimmer 1.6s var(--ease-out-soft) infinite;
-  --animate-pulse-once: pulse-once 700ms var(--ease-out-soft) 1;
 
   @keyframes shimmer {
     from {
@@ -150,18 +149,6 @@
     }
     to {
       background-position: -50% 0;
-    }
-  }
-
-  @keyframes pulse-once {
-    0% {
-      opacity: 1;
-    }
-    35% {
-      opacity: 0.35;
-    }
-    100% {
-      opacity: 1;
     }
   }
 }
@@ -250,5 +237,50 @@
       background-size: 200% 100%;
       animation: var(--animate-shimmer);
     }
+  }
+
+  /* Seats on the live map. Focus, hover lift and the change pulse. */
+  .seat {
+    outline: none;
+  }
+
+  .seat-focus {
+    fill: none;
+    stroke: var(--ring);
+    stroke-width: 2;
+    opacity: 0;
+  }
+
+  .seat:focus-visible .seat-focus {
+    opacity: 1;
+  }
+
+  .seat-lift {
+    transition: transform 200ms var(--ease-out-soft);
+  }
+
+  .seat[data-state="available"][data-selectable="true"]:hover .seat-lift {
+    transform: translateY(-2px);
+  }
+
+  .seat-pulse {
+    fill: none;
+    stroke: var(--fg);
+    stroke-width: 1.5;
+    pointer-events: none;
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: seat-pulse 700ms var(--ease-out-soft) both;
+  }
+}
+
+@keyframes seat-pulse {
+  from {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: scale(1.9);
   }
 }

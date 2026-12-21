@@ -1,0 +1,254 @@
+@import "tailwindcss";
+
+/*
+ * Design tokens.
+ *
+ * Every colour a component may use is declared here, once per theme, and
+ * exposed to Tailwind through @theme. Tailwind's default palette and shadow
+ * scale are reset to `initial`, so `bg-red-500` or `shadow-lg` simply do not
+ * exist: an ad-hoc colour or a drop shadow cannot sneak into a component.
+ *
+ * Themes are keyed on a `data-theme` attribute rather than on :root alone so a
+ * subtree can force a theme (the styleguide renders both side by side). The
+ * inline script in the root layout sets the attribute on <html> before first
+ * paint, from the stored choice or prefers-color-scheme.
+ */
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@custom-variant light (&:where([data-theme="light"], [data-theme="light"] *));
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  /* Near-black with a warm cast, never #000. */
+  --bg: oklch(0.165 0.006 75);
+  --bg-raised: oklch(0.2 0.007 75);
+  --bg-sunken: oklch(0.14 0.005 75);
+  /* Off-white text, never #fff. */
+  --fg: oklch(0.935 0.014 85);
+  /* 6.7:1 on --bg, 6.2:1 on --bg-raised: AA for body text on either. */
+  --fg-muted: oklch(0.68 0.016 80);
+  /* Decorative only (rules, disabled glyphs); not for text that must be read. */
+  --fg-subtle: oklch(0.47 0.012 80);
+  --line: oklch(0.935 0.014 85 / 0.1);
+  --line-strong: oklch(0.935 0.014 85 / 0.24);
+
+  /*
+   * The single accent: a signal lime. It is only ever a fill under ink text
+   * (15:1), never text on the background, so it cannot fail contrast.
+   */
+  --accent: oklch(0.91 0.2 122);
+  --accent-hover: oklch(0.95 0.18 122);
+  --accent-ink: oklch(0.17 0.01 110);
+  /* Edge for accent-filled seats; on ink the fill already stands out. */
+  --accent-edge: var(--accent);
+  --ring: var(--accent);
+
+  /* Seat semantics. These five are the only other hues in the system. */
+  --seat-available: oklch(0.935 0.014 85 / 0.5);
+  --seat-held-other: oklch(0.76 0.11 72);
+  --seat-booked: oklch(0.935 0.014 85 / 0.16);
+  --seat-lost: oklch(0.68 0.2 27);
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  /* Warm paper, never #fff. */
+  --bg: oklch(0.955 0.012 85);
+  --bg-raised: oklch(0.925 0.014 85);
+  --bg-sunken: oklch(0.975 0.008 85);
+  --fg: oklch(0.2 0.012 75);
+  /* 6.0:1 on --bg, 5.5:1 on --bg-raised. */
+  --fg-muted: oklch(0.47 0.016 75);
+  --fg-subtle: oklch(0.68 0.014 80);
+  --line: oklch(0.2 0.012 75 / 0.13);
+  --line-strong: oklch(0.2 0.012 75 / 0.3);
+
+  /* Slightly deeper lime so the fill still separates from paper. */
+  --accent: oklch(0.87 0.21 124);
+  --accent-hover: oklch(0.83 0.21 124);
+  --accent-ink: oklch(0.17 0.01 110);
+  /*
+   * Lime on paper is only 1.25:1, so a selected seat would be told apart by
+   * hue alone. An ink edge (6.3:1) gives it a boundary that meets the 3:1
+   * non-text contrast rule.
+   */
+  --accent-edge: oklch(0.2 0.012 75 / 0.7);
+  /* Lime on paper is too faint to see as a focus ring, so light uses ink. */
+  --ring: var(--fg);
+
+  --seat-available: oklch(0.2 0.012 75 / 0.58);
+  /* 3.3:1 on paper, above the 3:1 needed for a graphic that carries state. */
+  --seat-held-other: oklch(0.62 0.13 66);
+  --seat-booked: oklch(0.2 0.012 75 / 0.17);
+  --seat-lost: oklch(0.55 0.21 27);
+}
+
+@theme inline {
+  --color-*: initial;
+  --color-bg: var(--bg);
+  --color-raised: var(--bg-raised);
+  --color-sunken: var(--bg-sunken);
+  --color-fg: var(--fg);
+  --color-muted: var(--fg-muted);
+  --color-subtle: var(--fg-subtle);
+  --color-line: var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-edge: var(--accent-edge);
+  --color-ring: var(--ring);
+  --color-seat-available: var(--seat-available);
+  --color-seat-held-other: var(--seat-held-other);
+  --color-seat-booked: var(--seat-booked);
+  --color-seat-lost: var(--seat-lost);
+  --color-transparent: transparent;
+  --color-current: currentColor;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
+@theme {
+  --shadow-*: initial;
+  --inset-shadow-*: initial;
+  --drop-shadow-*: initial;
+
+  /* Type scale. Display and headline are fluid; body never drops under 16px. */
+  --text-display: clamp(4rem, 12vw, 11rem);
+  --text-display--line-height: 0.92;
+  --text-display--letter-spacing: -0.045em;
+  --text-headline: clamp(2.75rem, 6.4vw, 5.75rem);
+  --text-headline--line-height: 0.95;
+  --text-headline--letter-spacing: -0.035em;
+  --text-title: clamp(1.75rem, 2.6vw, 2.5rem);
+  --text-title--line-height: 1.05;
+  --text-title--letter-spacing: -0.025em;
+  --text-lead: clamp(1.1875rem, 1.3vw, 1.3125rem);
+  --text-lead--line-height: 1.55;
+  --text-body: 1.125rem;
+  --text-body--line-height: 1.6;
+  --text-small: 1rem;
+  --text-small--line-height: 1.5;
+  /* Mono metadata: eyebrows, labels, codes. Never used for running text. */
+  --text-meta: 0.8125rem;
+  --text-meta--line-height: 1.4;
+  --text-meta--letter-spacing: 0.06em;
+
+  --radius-sm: 6px;
+  --radius-card: 8px;
+  --radius-lg: 10px;
+
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+
+  --animate-shimmer: shimmer 1.6s var(--ease-out-soft) infinite;
+  --animate-pulse-once: pulse-once 700ms var(--ease-out-soft) 1;
+
+  @keyframes shimmer {
+    from {
+      background-position: 150% 0;
+    }
+    to {
+      background-position: -50% 0;
+    }
+  }
+
+  @keyframes pulse-once {
+    0% {
+      opacity: 1;
+    }
+    35% {
+      opacity: 0.35;
+    }
+    100% {
+      opacity: 1;
+    }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+
+  [data-theme] {
+    background-color: var(--bg);
+    color: var(--fg);
+  }
+
+  body {
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    font-feature-settings: "ss01", "cv11";
+  }
+
+  /* Numbers that change (prices, timers, counts) must not jitter. */
+  .font-mono,
+  code,
+  kbd {
+    font-variant-numeric: tabular-nums slashed-zero;
+    font-feature-settings: normal;
+  }
+
+  ::selection {
+    background-color: var(--accent);
+    color: var(--accent-ink);
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-property: opacity, color, background-color, border-color !important;
+    }
+  }
+}
+
+@layer components {
+  /* 12-column page grid with wide outer margins. */
+  .page-grid {
+    display: grid;
+    grid-template-columns: repeat(12, minmax(0, 1fr));
+    column-gap: clamp(1rem, 2vw, 1.5rem);
+    padding-inline: clamp(1.25rem, 5vw, 6rem);
+    margin-inline: auto;
+    max-width: 1680px;
+    width: 100%;
+  }
+
+  .measure {
+    max-width: 65ch;
+  }
+
+  /*
+   * Skeleton blocks are a tint of the ink over whatever surface they sit on,
+   * so they read on the page and on raised cards alike. The shimmer only runs
+   * when the user has not asked for reduced motion.
+   */
+  .skeleton {
+    background-color: color-mix(in oklch, var(--fg) 7%, transparent);
+    border-radius: var(--radius-sm);
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .skeleton {
+      background-image: linear-gradient(
+        100deg,
+        transparent 20%,
+        color-mix(in oklch, var(--fg) 6%, transparent) 50%,
+        transparent 80%
+      );
+      background-size: 200% 100%;
+      animation: var(--animate-shimmer);
+    }
+  }
+}

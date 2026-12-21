@@ -1,30 +1,26 @@
-import Link from "next/link";
+import { Defences } from "@/components/landing/defences";
+import { FeaturedShows } from "@/components/landing/featured-shows";
+import { Hero } from "@/components/landing/hero";
+import { StatsStrip } from "@/components/landing/stats-strip";
+import { SiteFooter } from "@/components/site/site-footer";
+import { SiteHeader } from "@/components/site/site-header";
 
-import { Button, ButtonArrow } from "@/components/ui/button";
-import { Eyebrow } from "@/components/ui/eyebrow";
-import { Heading } from "@/components/ui/heading";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
-
+/*
+ * The page shell is static; shows and numbers load in the browser behind
+ * skeletons. A sleeping free-tier API therefore never holds up the first
+ * paint, and the wake banner explains the wait instead of an error.
+ */
 export default function Home() {
   return (
-    <main className="page-grid min-h-dvh content-center gap-y-10 py-24">
-      <div className="col-span-12 flex justify-end">
-        <ThemeToggle />
-      </div>
-      <Eyebrow className="col-span-12">SeatLock</Eyebrow>
-      <Heading level="display" className="col-span-12">
-        Seats,
-        <br />
-        sold once.
-      </Heading>
-      <div className="col-span-12">
-        <Button asChild variant="secondary" size="lg">
-          <Link href="/styleguide">
-            Open the styleguide
-            <ButtonArrow />
-          </Link>
-        </Button>
-      </div>
-    </main>
+    <>
+      <SiteHeader />
+      <main id="main">
+        <Hero />
+        <StatsStrip />
+        <FeaturedShows />
+        <Defences />
+      </main>
+      <SiteFooter />
+    </>
   );
 }

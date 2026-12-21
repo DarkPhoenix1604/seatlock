@@ -1,9 +1,9 @@
 name: seatlock
 
 x-app: &app
-  build: .
+  build: ./backend
   image: seatlock-app
-  env_file: .env
+  env_file: backend/.env
   environment: &app-env
     DATABASE_URL: postgresql+asyncpg://seatlock:seatlock@postgres:5432/seatlock
     REDIS_URL: redis://redis:6379/0

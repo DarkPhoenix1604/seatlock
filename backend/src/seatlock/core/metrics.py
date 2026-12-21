@@ -1,6 +1,6 @@
 """Prometheus metrics. Counters are per process, so each container runs one."""
 
-from prometheus_client import Counter, Histogram
+from prometheus_client import Counter, Gauge, Histogram
 
 HTTP_REQUESTS = Counter(
     "http_requests_total", "HTTP requests by final status", ["method", "route", "status"]
@@ -25,3 +25,10 @@ HOLD_DURATION = Histogram(
 )
 PAYMENTS = Counter("payments_total", "Payment outcomes from Stripe", ["result"])
 REFUNDS = Counter("refunds_total", "Refunds requested", ["reason"])
+CACHE_HITS = Counter("cache_hits_total", "Cache hits", ["cache"])
+CACHE_MISSES = Counter("cache_misses_total", "Cache misses", ["cache"])
+REDIS_ERRORS = Counter(
+    "redis_errors_total", "Redis calls that failed or were skipped while it was down", ["component"]
+)
+WS_CONNECTIONS = Gauge("ws_connections", "Open WebSocket connections on this process")
+SWEEPER_RUNS = Counter("sweeper_runs_total", "Sweeper loop iterations", ["outcome"])

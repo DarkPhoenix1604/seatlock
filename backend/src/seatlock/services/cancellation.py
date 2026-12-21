@@ -182,7 +182,7 @@ class CancellationService:
                     .order_by(Seat.id)
                     .with_for_update()
                 )
-                await session.execute(
+                reset = await session.execute(
                     update(Seat)
                     .where(Seat.show_id == show_id, Seat.status != SeatStatus.AVAILABLE)
                     .values(
@@ -190,7 +190,19 @@ class CancellationService:
                         current_hold_id=None,
                         version=seat_version_seq.next_value(),
                     )
+                    .returning(Seat.id, Seat.version)
                 )
+                rows = reset.all()
+                if rows:
+                    fx.events.append(
+                        SeatEvent(
+                            "seat.released",
+                            show_id,
+                            sorted(r.id for r in rows),
+                            max(r.version for r in rows),
+                            now,
+                        )
+                    )
 
             if idem is None:
                 await work()

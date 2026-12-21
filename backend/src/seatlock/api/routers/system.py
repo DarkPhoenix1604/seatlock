@@ -1,12 +1,14 @@
 """Operational endpoints: liveness, readiness, metrics."""
 
-from typing import Literal, TypedDict
+import hmac
+from typing import Annotated, Literal, TypedDict
 
-from fastapi import APIRouter, Response
+from fastapi import APIRouter, Header, Response
 from prometheus_client import CONTENT_TYPE_LATEST, generate_latest
 from pydantic import BaseModel
 
 from seatlock.api.deps import ContainerDep
+from seatlock.core.errors import UnauthorizedError
 
 router = APIRouter(tags=["system"])
 
@@ -48,6 +50,30 @@ async def ready(container: ContainerDep, response: Response) -> ReadyOut:
     )
 
 
+class StatsOut(BaseModel):
+    shows: int
+    seats_sold: int
+    holds_active: int
+
+
+@router.get("/stats", tags=["shows"])
+async def stats(container: ContainerDep) -> StatsOut:
+    result = await container.availability.stats()
+    return StatsOut(
+        shows=result.shows, seats_sold=result.seats_sold, holds_active=result.holds_active
+    )
+
+
 @router.get("/metrics", include_in_schema=False)
-async def metrics() -> Response:
+async def metrics(
+    container: ContainerDep,
+    authorization: Annotated[str | None, Header()] = None,
+) -> Response:
+    token = container.settings.metrics_token
+    # Production only: public metrics would leak every route, error rates and
+    # payment volumes to anyone. Locally and in tests they stay open.
+    if container.settings.app_env == "production" and token is not None:
+        expected = f"Bearer {token.get_secret_value()}"
+        if authorization is None or not hmac.compare_digest(authorization, expected):
+            raise UnauthorizedError("A valid metrics token is required.")
     return Response(generate_latest(), media_type=CONTENT_TYPE_LATEST)

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine
 
 from seatlock.config import Settings
 from seatlock.core.clock import Clock, SystemClock
+from seatlock.core.redis_guard import RedisGuard
 from seatlock.core.security import TokenIssuer
 from seatlock.db import SessionFactory, create_engine, create_session_factory
 from seatlock.migrations_info import head_revision
@@ -15,12 +16,14 @@ from seatlock.payments.fake import FakeGateway
 from seatlock.payments.stripe_gateway import StripeGateway
 from seatlock.services.auth import AuthService
 from seatlock.services.availability import AvailabilityService
+from seatlock.services.cache import HoldMirrorWriter, JsonCache, SeatCacheInvalidator
 from seatlock.services.cancellation import CancellationService
 from seatlock.services.effects import EffectRunner
 from seatlock.services.health import HealthService
 from seatlock.services.holds import HoldService
 from seatlock.services.notifier import SeatNotifier
 from seatlock.services.orders import OrderService
+from seatlock.services.ratelimit import RateLimiter
 from seatlock.services.seed import SeedService
 from seatlock.services.settlement import Settlement
 from seatlock.services.shows import ShowService
@@ -35,6 +38,8 @@ class Container:
     engine: AsyncEngine
     sessions: SessionFactory
     redis: Redis
+    redis_guard: RedisGuard
+    limiter: RateLimiter
     gateway: PaymentGateway
     notifier: SeatNotifier
     health: HealthService
@@ -82,7 +87,11 @@ def build_container(
     redis = create_redis(settings.redis_url)
     clock = clock or SystemClock()
     gateway = gateway or create_gateway(settings)
+    guard = RedisGuard(redis)
+    cache = JsonCache(guard)
     notifier = SeatNotifier()
+    notifier.subscribe(SeatCacheInvalidator(cache))
+    notifier.subscribe_holds(HoldMirrorWriter(guard, clock, settings))
     effects = EffectRunner(sessions, gateway, notifier)
     settlement = Settlement(settings)
     shows = ShowService(sessions, clock)
@@ -94,6 +103,8 @@ def build_container(
         engine=engine,
         sessions=sessions,
         redis=redis,
+        redis_guard=guard,
+        limiter=RateLimiter(guard, clock),
         gateway=gateway,
         notifier=notifier,
         health=HealthService(sessions, redis, head_revision()),
@@ -101,7 +112,7 @@ def build_container(
         shows=shows,
         seed=SeedService(sessions, settings, clock),
         holds=HoldService(sessions, settings, clock, effects),
-        availability=AvailabilityService(sessions, clock),
+        availability=AvailabilityService(sessions, settings, clock, cache),
         orders=orders,
         cancellation=CancellationService(
             sessions, settings, clock, settlement, effects, orders, shows

@@ -24,6 +24,11 @@ async def create_hold(
     container: ContainerDep,
     idempotency_key: IdempotencyKey,
 ) -> JSONResponse:
+    # Per user, before any database work: a client hammering the endpoint
+    # costs one Redis round trip per attempt, not a transaction.
+    await container.limiter.check(
+        "hold", str(user.user_id), container.settings.hold_rate_limit_per_minute
+    )
     idem = None
     if idempotency_key is not None:
         idem = IdempotencyContext(

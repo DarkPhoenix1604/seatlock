@@ -6,15 +6,18 @@ from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from seatlock.config import Settings
-from seatlock.core.clock import Clock, utc_now
-from seatlock.db import create_engine, create_session_factory
+from seatlock.core.clock import Clock, SystemClock
+from seatlock.db import SessionFactory, create_engine, create_session_factory
+from seatlock.migrations_info import head_revision
 from seatlock.services.health import HealthService
 
 
-@dataclass(frozen=True)
+@dataclass
 class Container:
     settings: Settings
+    clock: Clock
     engine: AsyncEngine
+    sessions: SessionFactory
     redis: Redis
     health: HealthService
 
@@ -23,19 +26,28 @@ class Container:
         await self.engine.dispose()
 
 
-def build_container(settings: Settings, *, clock: Clock = utc_now) -> Container:
+def create_redis(url: str) -> Redis:
+    # Short timeouts: Redis is optional, so a slow Redis must not become a slow
+    # API. Health-check pings keep managed Redis from silently dropping the
+    # pooled connection while idle.
+    return Redis.from_url(
+        url,
+        decode_responses=True,
+        socket_timeout=0.5,
+        socket_connect_timeout=0.5,
+        health_check_interval=30,
+    )
+
+
+def build_container(settings: Settings, *, clock: Clock | None = None) -> Container:
     engine = create_engine(settings)
     sessions = create_session_factory(engine)
-    # Short timeouts: Redis is optional, so a slow Redis must not become a slow API.
-    redis = Redis.from_url(
-        settings.redis_url,
-        decode_responses=True,
-        socket_timeout=1,
-        socket_connect_timeout=1,
-    )
+    redis = create_redis(settings.redis_url)
     return Container(
         settings=settings,
+        clock=clock or SystemClock(),
         engine=engine,
+        sessions=sessions,
         redis=redis,
-        health=HealthService(sessions, redis),
+        health=HealthService(sessions, redis, head_revision()),
     )

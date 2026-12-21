@@ -9,13 +9,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from seatlock.api.routers import system
 from seatlock.config import Settings, get_settings
 from seatlock.container import build_container
-from seatlock.core.clock import Clock, utc_now
+from seatlock.core.clock import Clock
 from seatlock.core.errors import install_error_handlers
 from seatlock.core.logging import configure_logging
 from seatlock.core.middleware import RequestContextMiddleware
 
 
-def create_app(settings: Settings | None = None, *, clock: Clock = utc_now) -> FastAPI:
+def create_app(settings: Settings | None = None, *, clock: Clock | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
@@ -32,9 +32,13 @@ def create_app(settings: Settings | None = None, *, clock: Clock = utc_now) -> F
     install_error_handlers(app)
     app.add_middleware(
         CORSMiddleware,
+        # An explicit allowlist, never "*". No credentials: the API is
+        # bearer-only and never sets cookies, so browsers need not send any.
         allow_origins=settings.cors_origins,
-        allow_methods=["*"],
-        allow_headers=["Authorization", "Content-Type", "Idempotency-Key", "X-Request-ID"],
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "DELETE", "OPTIONS"],
+        allow_headers=["Authorization", "Content-Type", "Idempotency-Key"],
+        # Retry-After lets the browser read the back-off on a 429.
         expose_headers=["X-Request-ID", "Retry-After"],
     )
     # Added last so it is outermost and also covers CORS preflights.

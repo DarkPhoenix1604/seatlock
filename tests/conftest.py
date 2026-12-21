@@ -5,9 +5,9 @@ import os
 import shutil
 import subprocess
 from collections.abc import AsyncIterator, Iterator
-from pathlib import Path
 
 import pytest
+from alembic import command
 from fastapi import FastAPI
 from httpx import ASGITransport, AsyncClient
 from testcontainers.community.postgres import PostgresContainer
@@ -16,9 +16,14 @@ from testcontainers.core.wait_strategies import LogMessageWaitStrategy
 
 from seatlock.config import Settings
 from seatlock.container import Container
+from seatlock.core.clock import FrozenClock
 from seatlock.main import create_app
+from seatlock.migrations_info import alembic_config
 
-ROOT = Path(__file__).resolve().parent.parent
+TEST_JWT_SECRET = "test-jwt-secret-0123456789abcdef0123"
+TEST_QR_SECRET = "test-qr-secret-0123456789abcdef01234"
+# Short on purpose: scripts/check_secrets.sh only flags realistic-length values.
+TEST_WEBHOOK_SECRET = "whsec_testonly"
 
 
 def _use_current_docker_context() -> None:
@@ -44,49 +49,77 @@ _use_current_docker_context()
 
 @pytest.fixture(scope="session")
 def postgres_url() -> Iterator[str]:
-    with PostgresContainer("postgres:16-alpine", driver="asyncpg") as postgres:
+    # max_connections raised: the concurrency tests open a connection per racer.
+    postgres = PostgresContainer("postgres:16", driver="asyncpg").with_command(
+        "postgres -c max_connections=300"
+    )
+    with postgres:
         yield postgres.get_connection_url()
 
 
 @pytest.fixture(scope="session")
-def redis_url() -> Iterator[str]:
+def redis_container() -> Iterator[DockerContainer]:
     redis = (
-        DockerContainer("redis:7-alpine")
-        .with_command("redis-server --save '' --notify-keyspace-events Ex")
+        DockerContainer("redis:7")
+        .with_command("redis-server --save '' --appendonly no")
         .with_exposed_ports(6379)
         .waiting_for(LogMessageWaitStrategy("Ready to accept connections"))
     )
     with redis:
-        yield f"redis://{redis.get_container_host_ip()}:{redis.get_exposed_port(6379)}/0"
+        yield redis
 
 
 @pytest.fixture(scope="session")
-def settings(postgres_url: str, redis_url: str) -> Settings:
+def redis_url(redis_container: DockerContainer) -> str:
+    host = redis_container.get_container_host_ip()
+    return f"redis://{host}:{redis_container.get_exposed_port(6379)}/0"
+
+
+@pytest.fixture(scope="session")
+def migrated(postgres_url: str) -> str:
+    # Sync fixture: Alembic's env.py runs its own event loop.
+    command.upgrade(alembic_config(postgres_url), "head")
+    return postgres_url
+
+
+@pytest.fixture(scope="session")
+def settings(migrated: str, redis_url: str) -> Settings:
     return Settings(
         _env_file=None,
-        environment="test",
-        database_url=postgres_url,
+        app_env="test",
+        database_url=migrated,
         redis_url=redis_url,
         # Enough connections for real lock contention in the concurrency tests.
-        db_pool_size=40,
+        db_pool_size=120,
         db_max_overflow=0,
-        jwt_secret="test-jwt-secret-0123456789abcdef0123",
-        ticket_signing_secret="test-ticket-secret-0123456789abcdef",
-        razorpay_webhook_secret="test-webhook-secret-0123456789abcde",
+        jwt_secret=TEST_JWT_SECRET,
+        qr_signing_secret=TEST_QR_SECRET,
+        stripe_webhook_secret=TEST_WEBHOOK_SECRET,
         bcrypt_rounds=4,
+        cors_origins=["http://localhost:3000"],
+        sweeper_mode="off",
+        # High enough that only the rate-limit tests ever hit it.
+        hold_rate_limit_per_minute=10_000,
+        auth_rate_limit_per_minute=10_000,
     )
 
 
 @pytest.fixture(scope="session")
-async def app(settings: Settings) -> AsyncIterator[FastAPI]:
-    app = create_app(settings)
+def clock() -> FrozenClock:
+    return FrozenClock()
+
+
+@pytest.fixture(scope="session")
+async def app(settings: Settings, clock: FrozenClock) -> AsyncIterator[FastAPI]:
+    app = create_app(settings, clock=clock)
     async with app.router.lifespan_context(app):
         yield app
 
 
 @pytest.fixture
 def container(app: FastAPI) -> Container:
-    return app.state.container
+    container: Container = app.state.container
+    return container
 
 
 @pytest.fixture

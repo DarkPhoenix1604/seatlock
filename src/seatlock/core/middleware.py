@@ -21,7 +21,7 @@ _SAFE_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 
 
 class RequestContextMiddleware:
-    """Plain ASGI rather than BaseHTTPMiddleware, which buffers and would break SSE."""
+    """Plain ASGI rather than BaseHTTPMiddleware, which buffers bodies and copies context."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -40,16 +40,14 @@ class RequestContextMiddleware:
 
         status = 500
         response_started = False
-        content_type = ""
 
         async def send_with_request_id(message: Message) -> None:
-            nonlocal status, response_started, content_type
+            nonlocal status, response_started
             if message["type"] == "http.response.start":
                 response_started = True
                 status = message["status"]
                 headers = MutableHeaders(scope=message)
                 headers["X-Request-ID"] = request_id
-                content_type = headers.get("content-type", "")
             await send(message)
 
         started = time.perf_counter()
@@ -64,7 +62,7 @@ class RequestContextMiddleware:
             response = problem_response(
                 Request(scope),
                 status=500,
-                slug="internal-error",
+                code="internal_error",
                 title="Internal server error",
                 detail="Something went wrong. Quote the request_id when reporting this.",
             )
@@ -76,13 +74,11 @@ class RequestContextMiddleware:
             route = getattr(scope.get("route"), "path", "unmatched")
             method = scope["method"]
             HTTP_REQUESTS.labels(method, route, str(status)).inc()
-            # An event stream lives for minutes; its duration is not a latency.
-            if not content_type.startswith("text/event-stream"):
-                HTTP_REQUEST_DURATION.labels(method, route).observe(elapsed)
+            HTTP_REQUEST_DURATION.labels(method, route).observe(elapsed)
             logger.info(
                 "request",
                 extra={
-                    "user_id": state.get("user_id"),
+                    "user_id": state.get("user_id") or user_id_var.get(),
                     "method": method,
                     "path": scope["path"],
                     "route": route,

@@ -1,4 +1,4 @@
-"""FastAPI dependencies."""
+"""FastAPI dependencies shared by the routers."""
 
 from typing import Annotated, cast
 

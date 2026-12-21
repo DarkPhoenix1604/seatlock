@@ -1,4 +1,9 @@
-"""Domain errors and their RFC 7807 (problem+json) rendering."""
+"""Domain errors and their RFC 7807 application/problem+json rendering.
+
+Every error body has the same members: type (/problems/<code>), title, status,
+detail, code and request_id, plus error-specific extensions such as
+conflicting_seat_ids. Clients branch on `code`; `detail` is for humans.
+"""
 
 import logging
 from collections.abc import Mapping
@@ -13,16 +18,18 @@ from starlette.exceptions import HTTPException
 
 logger = logging.getLogger(__name__)
 
+PROBLEM_MEDIA_TYPE = "application/problem+json"
+
 
 class ProblemError(Exception):
     """Base for every error a client is meant to see.
 
-    Services raise these without knowing about HTTP responses; the handlers
-    below turn them into problem documents.
+    Services raise these without knowing about HTTP; the handlers below turn
+    them into problem documents.
     """
 
     status: int = 500
-    slug: str = "internal-error"
+    code: str = "internal_error"
     title: str = "Internal server error"
 
     def __init__(
@@ -34,73 +41,106 @@ class ProblemError(Exception):
         self.extensions = extensions
 
 
-class UnauthorizedError(ProblemError):
-    status, slug, title = 401, "unauthorized", "Authentication required"
+class BadRequestError(ProblemError):
+    status, code, title = 400, "bad_request", "Bad request"
 
-    def __init__(self, detail: str) -> None:
+
+class InvalidSignatureError(ProblemError):
+    status, code, title = 400, "invalid_signature", "Invalid webhook signature"
+
+
+class UnauthorizedError(ProblemError):
+    status, code, title = 401, "unauthorized", "Authentication required"
+
+    def __init__(self, detail: str = "Missing or invalid credentials.") -> None:
         super().__init__(detail, headers={"WWW-Authenticate": "Bearer"})
 
 
 class ForbiddenError(ProblemError):
-    status, slug, title = 403, "forbidden", "Not allowed"
+    status, code, title = 403, "forbidden", "Not allowed"
 
 
 class NotFoundError(ProblemError):
-    status, slug, title = 404, "not-found", "Not found"
+    status, code, title = 404, "not_found", "Not found"
 
 
 class ConflictError(ProblemError):
-    status, slug, title = 409, "conflict", "Conflict"
+    status, code, title = 409, "conflict", "Conflict"
 
 
-class SeatsUnavailableError(ConflictError):
-    slug, title = "seats-unavailable", "Seats unavailable"
+class EmailTakenError(ConflictError):
+    code, title = "email_taken", "Email already registered"
 
 
-class ActiveHoldExistsError(ConflictError):
-    slug, title = "active-hold-exists", "You already hold seats for this show"
+class SeatConflictError(ConflictError):
+    code, title = "seat_conflict", "Seats unavailable"
+
+    def __init__(self, seat_ids: list[int]) -> None:
+        super().__init__(
+            "Some of the requested seats are no longer available.",
+            conflicting_seat_ids=sorted(seat_ids),
+        )
 
 
-class HoldNotActiveError(ConflictError):
-    slug, title = "hold-not-active", "Hold is no longer active"
+class HoldLimitError(ConflictError):
+    code, title = "hold_limit", "You already hold seats for this show"
+
+
+class HoldExpiredError(ConflictError):
+    code, title = "hold_expired", "Hold is no longer active"
+
+
+class OrderExistsError(ConflictError):
+    code, title = "order_exists", "An order already exists for this hold"
+
+
+class ShowNotBookableError(ConflictError):
+    code, title = "show_not_bookable", "Show is not open for booking"
+
+
+class CancelNotAllowedError(ConflictError):
+    code, title = "cancel_not_allowed", "Order can no longer be cancelled"
+
+
+class UnprocessableError(ProblemError):
+    status, code, title = 422, "validation_error", "Request validation failed"
 
 
 class IdempotencyKeyReusedError(ProblemError):
-    status, slug, title = 422, "idempotency-key-reused", "Idempotency key reused"
-
-
-class BadSignatureError(ProblemError):
-    status, slug, title = 400, "bad-signature", "Invalid webhook signature"
-
-
-class BadRequestError(ProblemError):
-    status, slug, title = 400, "bad-request", "Bad request"
+    status, code, title = 422, "idempotency_key_reused", "Idempotency key reused"
 
 
 class RateLimitedError(ProblemError):
-    status, slug, title = 429, "rate-limited", "Too many requests"
+    status, code, title = 429, "rate_limited", "Too many requests"
+
+    def __init__(self, retry_after: int) -> None:
+        super().__init__(
+            f"Rate limit exceeded. Retry in {retry_after} s.",
+            headers={"Retry-After": str(retry_after)},
+            retry_after=retry_after,
+        )
 
 
-class PaymentGatewayError(ProblemError):
-    status, slug, title = 502, "payment-gateway-error", "Payment provider unavailable"
+class StripeUnavailableError(ProblemError):
+    status, code, title = 502, "stripe_unavailable", "Payment provider unavailable"
 
 
 def problem_response(
     request: Request,
     *,
     status: int,
-    slug: str,
+    code: str,
     title: str,
     detail: str,
     headers: Mapping[str, str] | None = None,
     extensions: Mapping[str, Any] | None = None,
 ) -> JSONResponse:
     body = {
-        "type": f"urn:seatlock:problem:{slug}",
+        "type": f"/problems/{code}",
         "title": title,
         "status": status,
         "detail": detail,
-        "instance": request.url.path,
+        "code": code,
         "request_id": getattr(request.state, "request_id", None),
         **(extensions or {}),
     }
@@ -108,7 +148,7 @@ def problem_response(
         jsonable_encoder(body),
         status_code=status,
         headers=dict(headers or {}),
-        media_type="application/problem+json",
+        media_type=PROBLEM_MEDIA_TYPE,
     )
 
 
@@ -117,7 +157,7 @@ async def _handle_problem(request: Request, exc: Exception) -> JSONResponse:
     return problem_response(
         request,
         status=exc.status,
-        slug=exc.slug,
+        code=exc.code,
         title=exc.title,
         detail=exc.detail,
         headers=exc.headers,
@@ -133,7 +173,7 @@ async def _handle_validation(request: Request, exc: Exception) -> JSONResponse:
     return problem_response(
         request,
         status=422,
-        slug="validation-error",
+        code="validation_error",
         title="Request validation failed",
         detail="One or more fields are invalid.",
         extensions={"errors": errors},
@@ -146,7 +186,7 @@ async def _handle_http_exception(request: Request, exc: Exception) -> JSONRespon
     return problem_response(
         request,
         status=exc.status_code,
-        slug=phrase.lower().replace(" ", "-"),
+        code=phrase.lower().replace(" ", "_").replace("-", "_"),
         title=phrase,
         detail=str(exc.detail),
         headers=exc.headers,

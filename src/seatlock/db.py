@@ -14,12 +14,15 @@ SessionFactory = async_sessionmaker[AsyncSession]
 
 def create_engine(settings: Settings) -> AsyncEngine:
     return create_async_engine(
-        settings.database_url,
+        settings.sqlalchemy_url,
         pool_size=settings.db_pool_size,
         max_overflow=settings.db_max_overflow,
-        # Replaces connections that died with a database restart.
+        # Replaces connections that died while the database restarted or a
+        # scale-to-zero host (Neon) suspended it.
         pool_pre_ping=True,
-        connect_args={"server_settings": {"application_name": "seatlock", "timezone": "UTC"}},
+        # Free-tier hosts drop idle connections after a few minutes.
+        pool_recycle=300,
+        connect_args=settings.db_connect_args,
     )
 
 

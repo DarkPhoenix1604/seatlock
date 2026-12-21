@@ -4,6 +4,12 @@ Revision ID: ${up_revision}
 Revises: ${down_revision | comma,n}
 """
 
+# Expand/contract: CI migrates the database *before* the new release starts,
+# so for a while the previous release runs against this schema. Every revision
+# must keep that release working: add nullable columns or columns with
+# defaults, add tables and indexes, backfill; drop or rename only in a later
+# revision, once no running release reads the old shape.
+
 from collections.abc import Sequence
 
 import sqlalchemy as sa

@@ -9,6 +9,7 @@ from starlette.datastructures import Headers, MutableHeaders
 from starlette.requests import Request
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from seatlock.core.activity import ActivityTracker
 from seatlock.core.errors import problem_response
 from seatlock.core.logging import request_id_var, user_id_var
 from seatlock.core.metrics import HTTP_REQUEST_DURATION, HTTP_REQUESTS
@@ -23,10 +24,13 @@ _SAFE_REQUEST_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 class RequestContextMiddleware:
     """Plain ASGI rather than BaseHTTPMiddleware, which buffers bodies and copies context."""
 
-    def __init__(self, app: ASGIApp) -> None:
+    def __init__(self, app: ASGIApp, activity: ActivityTracker | None = None) -> None:
         self.app = app
+        self.activity = activity
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if self.activity is not None and scope["type"] in ("http", "websocket"):
+            self.activity.touch(scope["path"])
         if scope["type"] != "http":
             await self.app(scope, receive, send)
             return

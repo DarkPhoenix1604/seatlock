@@ -1,5 +1,6 @@
 """API application factory."""
 
+import asyncio
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
@@ -9,11 +10,13 @@ from fastapi.middleware.cors import CORSMiddleware
 from seatlock.api.routers import admin, auth, holds, orders, shows, system, webhooks
 from seatlock.config import Settings, get_settings
 from seatlock.container import build_container
+from seatlock.core.activity import ActivityTracker
 from seatlock.core.clock import Clock
 from seatlock.core.errors import install_error_handlers
 from seatlock.core.logging import configure_logging
 from seatlock.core.middleware import RequestContextMiddleware
 from seatlock.payments import PaymentGateway
+from seatlock.services.sweeper import SweeperLoop
 
 
 def create_app(
@@ -25,13 +28,29 @@ def create_app(
     settings = settings or get_settings()
     configure_logging(settings.log_level)
 
+    activity = ActivityTracker()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         container = build_container(settings, clock=clock, gateway=gateway)
         app.state.container = container
+        app.state.activity = activity
+        stop = asyncio.Event()
+        sweeper_task = None
+        if settings.sweeper_mode == "inprocess":
+            app.state.sweeper_loop = SweeperLoop(
+                container.sweeper,
+                settings.sweep_interval_seconds,
+                activity=activity,
+                idle_pause=settings.idle_pause_seconds,
+            )
+            sweeper_task = asyncio.create_task(app.state.sweeper_loop.run_forever(stop))
         try:
             yield
         finally:
+            stop.set()
+            if sweeper_task is not None:
+                await sweeper_task
             await container.close()
 
     app = FastAPI(title="SeatLock", version="0.1.0", lifespan=lifespan)
@@ -48,7 +67,7 @@ def create_app(
         expose_headers=["X-Request-ID", "Retry-After"],
     )
     # Added last so it is outermost and also covers CORS preflights.
-    app.add_middleware(RequestContextMiddleware)
+    app.add_middleware(RequestContextMiddleware, activity=activity)
     for router in (
         system.router,
         auth.router,

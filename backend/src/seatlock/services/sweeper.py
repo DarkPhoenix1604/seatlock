@@ -6,6 +6,8 @@ unpaid orders, and tells listeners. It is idempotent, safe to run on several
 instances at once, and safe to resume after any amount of downtime.
 """
 
+import asyncio
+import contextlib
 import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
@@ -15,8 +17,9 @@ from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from seatlock.config import Settings
+from seatlock.core.activity import ActivityTracker
 from seatlock.core.clock import Clock
-from seatlock.core.metrics import HOLDS_EXPIRED
+from seatlock.core.metrics import HOLDS_EXPIRED, SWEEPER_RUNS
 from seatlock.db import SessionFactory
 from seatlock.models import Hold, HoldStatus, Order, OrderStatus
 from seatlock.payments import PaymentGateway, PaymentGatewayError
@@ -256,3 +259,64 @@ def _merge_by_show(events: list[SeatEvent]) -> list[SeatEvent]:
         )
         for show_id, group in by_show.items()
     ]
+
+
+class SweeperLoop:
+    """Runs sweep + reconcile on a cadence. Used by both runners:
+
+    - external: `python -m seatlock.worker`, a separate process (Docker Compose)
+    - inprocess: an asyncio task in the API's lifespan, for free hosts that
+      offer no background workers (Render Free)
+    """
+
+    def __init__(
+        self,
+        sweeper: Sweeper,
+        interval: float,
+        *,
+        activity: ActivityTracker | None = None,
+        idle_pause: float | None = None,
+    ) -> None:
+        self._sweeper = sweeper
+        self._interval = interval
+        self._activity = activity
+        self._idle_pause = idle_pause
+        self._active_holds_remain = True
+        self.iterations = 0
+
+    def _should_pause(self) -> bool:
+        # Free-tier reason: Neon suspends a database after ~5 idle minutes and
+        # bills compute only while awake; a sweep every 30 s would keep it up
+        # around the clock. With no requests for IDLE_PAUSE_SECONDS and no
+        # active holds left at the last sweep, there is nothing to expire, so
+        # skip the database entirely until a request arrives. Correctness does
+        # not depend on this: lazy expiry covers anything that ages meanwhile.
+        if self._activity is None or self._idle_pause is None:
+            return False
+        return not self._active_holds_remain and self._activity.idle_for() >= self._idle_pause
+
+    async def run_once(self) -> str:
+        self.iterations += 1
+        if self._should_pause():
+            SWEEPER_RUNS.labels("idle").inc()
+            return "idle"
+        try:
+            result = await self._sweeper.sweep_once()
+            if result.skipped:
+                outcome = "locked"
+            else:
+                self._active_holds_remain = result.active_holds_remain
+                await self._sweeper.reconcile_once()
+                outcome = "ok"
+        except Exception:
+            logger.exception("sweep failed")
+            outcome = "error"
+        SWEEPER_RUNS.labels(outcome).inc()
+        return outcome
+
+    async def run_forever(self, stop: asyncio.Event) -> None:
+        # Once at startup (catching up after any downtime), then on a cadence.
+        while not stop.is_set():
+            await self.run_once()
+            with contextlib.suppress(TimeoutError):
+                await asyncio.wait_for(stop.wait(), timeout=self._interval)

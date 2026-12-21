@@ -42,6 +42,9 @@ services:
 
   api:
     <<: *app
+    environment:
+      <<: *app-env
+      SWEEPER_MODE: external
     ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
@@ -51,6 +54,18 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # Expires holds and reconciles payments (SWEEPER_MODE=external). The API
+  # itself never sweeps here; see SWEEPER_MODE=inprocess for free hosts.
+  worker:
+    <<: *app
+    command: ["python", "-m", "seatlock.worker"]
+    environment:
+      <<: *app-env
+      SWEEPER_MODE: external
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      redis: { condition: service_healthy }
 
 volumes:
   pgdata:

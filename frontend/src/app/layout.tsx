@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 
 import { MotionProvider } from "@/components/motion/motion-provider";
+import { WakeBanner } from "@/components/site/wake-banner";
 import { Toaster } from "@/components/ui/toaster";
 import { themeBootScript } from "@/lib/theme";
 
@@ -39,6 +40,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <script dangerouslySetInnerHTML={{ __html: themeBootScript }} />
       </head>
       <body className="min-h-dvh bg-bg text-fg">
+        <WakeBanner />
         <MotionProvider>{children}</MotionProvider>
         <Toaster />
       </body>

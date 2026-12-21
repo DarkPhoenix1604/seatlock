@@ -47,5 +47,6 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - run: npm test
       # next/font downloads Geist at build time and self-hosts it from the app.
       - run: npm run build

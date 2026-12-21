@@ -69,6 +69,7 @@ select = ["E", "F", "I", "UP", "B", "ASYNC", "S", "SIM", "RUF", "PL", "T20", "ER
 ignore = [
     "PLR0913", # explicit dependencies beat a bag-of-kwargs object
     "PLR2004", # HTTP status codes and small literals read fine inline
+    "PLR0917", # same reasoning as PLR0913: explicit parameters over a bag object
 ]
 
 [tool.ruff.lint.flake8-bugbear]
@@ -80,8 +81,6 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Header", "fastapi.Query"]
 "src/seatlock/migrations/**" = ["ERA"]
 "scripts/**" = ["T20", "S101"]
 "src/seatlock/cli.py" = ["T20"]
-# Route handlers list their dependencies as parameters; that is how FastAPI injects them.
-"src/seatlock/api/routers/**" = ["PLR0917"]
 
 [tool.mypy]
 python_version = "3.12"

@@ -1,4 +1,4 @@
-"""Hold expiry sweeper (and, from Milestone 4, the payment reconciler).
+"""Hold expiry sweeper and payment reconciler.
 
 Lazy expiry already keeps reads and new holds correct without it; the sweeper
 makes the stored state catch up: it frees seats, ends holds, fails their
@@ -9,18 +9,22 @@ instances at once, and safe to resume after any amount of downtime.
 import logging
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 
 from sqlalchemy import exists, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from seatlock.config import Settings
 from seatlock.core.clock import Clock
-from seatlock.core.metrics import HOLD_DURATION, HOLDS_EXPIRED
+from seatlock.core.metrics import HOLDS_EXPIRED
 from seatlock.db import SessionFactory
 from seatlock.models import Hold, HoldStatus, Order, OrderStatus
+from seatlock.payments import PaymentGateway, PaymentGatewayError
 from seatlock.repositories import holds as repo
-from seatlock.services.notifier import HoldMirror, SeatEvent, SeatNotifier
+from seatlock.repositories import orders as order_repo
+from seatlock.services.effects import EffectRunner, Effects, RefundRequest
+from seatlock.services.notifier import HoldMirror, SeatEvent
+from seatlock.services.webhooks import WebhookService
 
 logger = logging.getLogger(__name__)
 
@@ -36,21 +40,42 @@ class SweepResult:
     active_holds_remain: bool = True
 
 
+@dataclass
+class ReconcileResult:
+    orders_checked: int = 0
+    orders_settled: int = 0
+    refunds_retried: int = 0
+
+
+# What a PaymentIntent's status means for its order, in webhook terms.
+_STATUS_TO_EVENT = {
+    "succeeded": "payment_intent.succeeded",
+    "canceled": "payment_intent.canceled",
+}
+
+
 class Sweeper:
     def __init__(
-        self, sessions: SessionFactory, settings: Settings, clock: Clock, notifier: SeatNotifier
+        self,
+        sessions: SessionFactory,
+        settings: Settings,
+        clock: Clock,
+        effects: EffectRunner,
+        gateway: PaymentGateway,
+        webhooks: WebhookService,
     ) -> None:
         self._sessions = sessions
         self._settings = settings
         self._clock = clock
-        self._notifier = notifier
+        self._effects = effects
+        self._gateway = gateway
+        self._webhooks = webhooks
 
     async def sweep_once(self) -> SweepResult:
         now = self._clock.now()
         result = SweepResult()
         events: list[SeatEvent] = []
-        mirrors: list[HoldMirror] = []
-        durations: list[float] = []
+        fx = Effects()
         async with self._sessions.begin() as session:
             # A *transaction*-scoped advisory lock: released automatically at
             # commit or rollback, so a crashed sweeper can never leave it held.
@@ -67,20 +92,21 @@ class Sweeper:
                     events.append(
                         SeatEvent("seat.released", hold.show_id, freed.seat_ids, freed.version, now)
                     )
-                mirrors.append(HoldMirror(hold.id, hold.show_id, freed.seat_ids, None))
-                durations.append((now - hold.created_at).total_seconds())
+                fx.mirrors.append(HoldMirror(hold.id, hold.show_id, freed.seat_ids, None))
+                fx.hold_durations.append(("expired", (now - hold.created_at).total_seconds()))
 
             result.active_holds_remain = bool(
                 await session.scalar(select(exists().where(Hold.status == HoldStatus.ACTIVE)))
             )
 
         HOLDS_EXPIRED.inc(result.holds_expired)
-        for seconds in durations:
-            HOLD_DURATION.labels("expired").observe(seconds)
-        for mirror in mirrors:
-            await self._notifier.hold_changed(mirror)
-        for event in _merge_by_show(events):
-            await self._notifier.seats_changed(event)
+        # Their orders can no longer complete; cancel the PaymentIntents so
+        # the buyer's card is not charged for seats they no longer hold.
+        fx.cancel_intents += [
+            o.stripe_payment_intent_id for o in result.orders_failed if o.stripe_payment_intent_id
+        ]
+        fx.events = _merge_by_show(events)
+        await self._effects.run(fx)
         if result.holds_expired:
             logger.info("swept expired holds", extra={"holds_expired": result.holds_expired})
         return result
@@ -157,6 +183,62 @@ class Sweeper:
                 result.orders_failed.append(order)
         result.holds_expired = len(expired)
         return expired
+
+    async def reconcile_once(self) -> ReconcileResult:
+        """Catch up on payments whose webhooks never arrived.
+
+        A free-tier API asleep during a cold start can miss a delivery after
+        Stripe gives up retrying. For orders still `created` well after their
+        PaymentIntent was made, ask Stripe directly (server to server; never
+        trusting a client callback) and feed the answer through the exact
+        transitions the webhook uses. Refunds whose request failed are retried.
+        """
+        now = self._clock.now()
+        before = now - timedelta(seconds=self._settings.reconcile_after_seconds)
+        result = ReconcileResult()
+        async with self._sessions() as session:
+            stale = await order_repo.stale_unpaid_orders(session, before, limit=50)
+            refunds = await order_repo.refunds_to_retry(session, before, limit=50)
+
+        for order in stale:
+            result.orders_checked += 1
+            assert order.stripe_payment_intent_id is not None  # noqa: S101 - query filters
+            try:
+                intent = await self._gateway.retrieve_payment_intent(order.stripe_payment_intent_id)
+            except PaymentGatewayError:
+                logger.warning("reconcile: stripe unavailable", extra={"order_id": order.id})
+                continue
+            event_type = _STATUS_TO_EVENT.get(intent.status)
+            if event_type is None:
+                continue  # still in progress at Stripe
+            fx = Effects()
+            async with self._sessions.begin() as session:
+                locked = await order_repo.lock_order(session, order.id)
+                if locked is None or locked.status != OrderStatus.CREATED:
+                    continue
+                await self._webhooks.apply(
+                    session,
+                    event_type,
+                    {
+                        "id": intent.id,
+                        "amount": intent.amount,
+                        "currency": intent.currency,
+                        "metadata": intent.metadata,
+                    },
+                    now,
+                    fx,
+                )
+            await self._effects.run(fx)
+            result.orders_settled += 1
+
+        for order in refunds:
+            assert order.stripe_payment_intent_id is not None  # noqa: S101 - query filters
+            reason = "late_payment" if order.cancelled_at is None else "cancelled"
+            if await self._effects.refund(
+                RefundRequest(order.id, order.stripe_payment_intent_id, reason)
+            ):
+                result.refunds_retried += 1
+        return result
 
 
 def _merge_by_show(events: list[SeatEvent]) -> list[SeatEvent]:

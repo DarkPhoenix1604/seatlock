@@ -50,3 +50,22 @@ async def list_all_shows(
 ) -> ShowPage:
     page = await container.shows.list_all(limit, cursor)
     return ShowPage(items=[ShowOut.from_view(v) for v in page.items], next_cursor=page.next_cursor)
+
+
+@router.post("/shows/{show_id}/cancel", response_model=ShowOut)
+async def cancel_show(
+    show_id: int,
+    request: Request,
+    admin: AdminUser,
+    container: ContainerDep,
+    idempotency_key: IdempotencyKey,
+) -> JSONResponse:
+    idem = None
+    if idempotency_key is not None:
+        idem = IdempotencyContext(
+            admin.user_id, idempotency_key, request_hash("POST", request.url.path, None)
+        )
+    stored = await container.cancellation.cancel_show(
+        show_id, idem, render=lambda view: ShowOut.from_view(view).model_dump(mode="json")
+    )
+    return JSONResponse(stored.body, status_code=stored.status)

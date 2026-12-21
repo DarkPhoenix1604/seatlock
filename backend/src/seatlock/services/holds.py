@@ -7,7 +7,7 @@ concurrent requests for a seat exactly one can see it free.
 
 import logging
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Any, Literal
 
@@ -23,12 +23,14 @@ from seatlock.core.errors import (
     ShowNotBookableError,
     UnprocessableError,
 )
-from seatlock.core.metrics import HOLD_CONFLICTS, HOLD_DURATION, HOLDS_CREATED
+from seatlock.core.metrics import HOLD_CONFLICTS, HOLDS_CREATED
 from seatlock.db import SessionFactory
-from seatlock.models import Hold, HoldStatus, Seat, SeatStatus, ShowStatus
+from seatlock.models import Hold, HoldStatus, OrderStatus, Seat, SeatStatus, ShowStatus
 from seatlock.repositories import holds as repo
+from seatlock.repositories import orders as order_repo
+from seatlock.services.effects import EffectRunner, Effects
 from seatlock.services.idempotency import IdempotencyContext, StoredResponse, run_idempotent
-from seatlock.services.notifier import HoldMirror, SeatEvent, SeatNotifier
+from seatlock.services.notifier import HoldMirror, SeatEvent
 
 logger = logging.getLogger(__name__)
 
@@ -64,26 +66,17 @@ class HoldView:
         return sum(seat.price_paise for seat in self.seats)
 
 
-@dataclass
-class _Effects:
-    """What to announce once the transaction has committed."""
-
-    events: list[SeatEvent] = field(default_factory=list)
-    mirrors: list[HoldMirror] = field(default_factory=list)
-    durations: list[tuple[str, float]] = field(default_factory=list)
-
-
 RenderHold = Callable[[HoldView], Any]
 
 
 class HoldService:
     def __init__(
-        self, sessions: SessionFactory, settings: Settings, clock: Clock, notifier: SeatNotifier
+        self, sessions: SessionFactory, settings: Settings, clock: Clock, effects: EffectRunner
     ) -> None:
         self._sessions = sessions
         self._settings = settings
         self._clock = clock
-        self._notifier = notifier
+        self._effects = effects
         self._ttl = timedelta(seconds=settings.hold_ttl_seconds)
 
     async def create_hold(
@@ -102,7 +95,7 @@ class HoldService:
             raise UnprocessableError("seat_ids must not contain duplicates.")
 
         now = self._clock.now()
-        effects = _Effects()
+        effects = Effects()
         try:
             async with self._sessions.begin() as session:
 
@@ -146,7 +139,7 @@ class HoldService:
         show_id: int,
         seat_ids: list[int],
         now: datetime,
-        effects: _Effects,
+        effects: Effects,
     ) -> HoldView:
         show = await repo.lock_show_shared(session, show_id)
         if show is None:
@@ -199,8 +192,10 @@ class HoldService:
     async def release_hold(self, user_id: int, hold_id: int) -> HoldView:
         """Owner releases early. Idempotent: an ended hold is returned as is."""
         now = self._clock.now()
-        effects = _Effects()
+        effects = Effects()
         async with self._sessions.begin() as session:
+            # Lock order: the hold's unpaid order first, then the hold, then seats.
+            order = await order_repo.lock_unpaid_order_for_hold(session, hold_id)
             hold = await repo.lock_hold(session, hold_id)
             # Someone else's hold is reported as missing, not forbidden, so
             # hold ids cannot be probed.
@@ -210,6 +205,13 @@ class HoldService:
                 freed = await repo.release_hold_seats(session, hold.id)
                 await repo.end_hold(session, hold, HoldStatus.RELEASED, now)
                 self._record_end(effects, hold, freed, "released", now)
+                if order is not None:
+                    # The seats are gone, so this order can never be fulfilled.
+                    # Should the buyer pay anyway, the webhook refunds them.
+                    order.status = OrderStatus.CANCELLED
+                    order.cancelled_at = order.updated_at = now
+                    if order.stripe_payment_intent_id:
+                        effects.cancel_intents.append(order.stripe_payment_intent_id)
             seats = await repo.hold_seats(session, hold.id)
         await self._announce(effects)
         return HoldView(hold, seats, effective_hold_status(hold, now))
@@ -224,19 +226,14 @@ class HoldService:
         return HoldView(hold, seats, effective_hold_status(hold, now))
 
     def _record_end(
-        self, effects: _Effects, hold: Hold, freed: repo.Freed, outcome: str, now: datetime
+        self, effects: Effects, hold: Hold, freed: repo.Freed, outcome: str, now: datetime
     ) -> None:
         if freed.seat_ids:
             effects.events.append(
                 SeatEvent("seat.released", hold.show_id, freed.seat_ids, freed.version, now)
             )
         effects.mirrors.append(HoldMirror(hold.id, hold.show_id, freed.seat_ids, None))
-        effects.durations.append((outcome, (now - hold.created_at).total_seconds()))
+        effects.hold_durations.append((outcome, (now - hold.created_at).total_seconds()))
 
-    async def _announce(self, effects: _Effects) -> None:
-        for outcome, seconds in effects.durations:
-            HOLD_DURATION.labels(outcome).observe(seconds)
-        for mirror in effects.mirrors:
-            await self._notifier.hold_changed(mirror)
-        for event in effects.events:
-            await self._notifier.seats_changed(event)
+    async def _announce(self, effects: Effects) -> None:
+        await self._effects.run(effects)

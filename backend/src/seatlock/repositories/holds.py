@@ -84,6 +84,17 @@ class Freed:
     version: int  # highest seat version written; 0 when nothing was freed
 
 
+async def lock_seat_rows(session: AsyncSession, seat_ids: Sequence[int]) -> list[Seat]:
+    result = await session.execute(
+        select(Seat)
+        .where(Seat.id.in_(seat_ids))
+        .order_by(Seat.id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    return list(result.scalars())
+
+
 async def release_hold_seats(session: AsyncSession, hold_id: int) -> Freed:
     """Free the seats this hold still owns. Seats already taken over by another
     hold (after lazy expiry) no longer point here and are left alone."""

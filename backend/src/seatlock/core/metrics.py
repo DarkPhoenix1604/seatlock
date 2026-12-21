@@ -23,3 +23,5 @@ HOLD_DURATION = Histogram(
     ["outcome"],  # converted | released | expired
     buckets=(5, 15, 30, 60, 120, 180, 240, 300, 600, 1800),
 )
+PAYMENTS = Counter("payments_total", "Payment outcomes from Stripe", ["result"])
+REFUNDS = Counter("refunds_total", "Refunds requested", ["reason"])

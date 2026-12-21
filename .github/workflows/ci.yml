@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
@@ -13,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: No credentials in git
+        run: ./scripts/check_secrets.sh
       - uses: astral-sh/setup-uv@v6
         with:
           enable-cache: true

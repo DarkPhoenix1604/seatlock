@@ -31,3 +31,21 @@ jobs:
       - run: uv run pytest --cov --cov-report=term-missing
       - name: Services coverage must stay at or above 90%
         run: uv run coverage report --include='*/services/*' --fail-under=90
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      # next/font downloads Geist at build time and self-hosts it from the app.
+      - run: npm run build

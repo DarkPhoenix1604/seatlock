@@ -1,0 +1,22 @@
+# Prometheus rule format: loaded by the local Prometheus, and importable
+# unchanged into Grafana Cloud (Alerting > Alert rules > Import, or
+# `mimirtool rules load infra/prometheus/alerts.yml`).
+groups:
+  - name: seatlock
+    rules:
+      - alert: PaymentFailureRateHigh
+        # Failed or cancelled PaymentIntents as a share of all payment
+        # outcomes. "late" (paid after the hold expired, refunded) is a
+        # business outcome, not a failure, and is excluded from the numerator.
+        expr: |
+          (
+            sum(rate(payments_total{result=~"failed|canceled"}[5m]))
+            /
+            sum(rate(payments_total[5m]))
+          ) > 0.05
+        for: 5m
+        labels:
+          severity: page
+        annotations:
+          summary: "Payment failure rate above 5% for 5 minutes"
+          description: "{{ $value | humanizePercentage }} of payment outcomes failed over the last 5m. Check Stripe status and the API logs (payments_total by result)."

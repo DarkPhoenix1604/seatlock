@@ -10,7 +10,7 @@ x-app: &app
 
 services:
   postgres:
-    image: postgres:16-alpine
+    image: postgres:16
     environment:
       POSTGRES_USER: seatlock
       POSTGRES_PASSWORD: seatlock
@@ -24,10 +24,9 @@ services:
       retries: 30
 
   redis:
-    image: redis:7-alpine
-    # No persistence on purpose: Redis is disposable here, Postgres is the
-    # source of truth. "Ex" publishes key expiry so the worker can react early.
-    command: ["redis-server", "--save", "", "--appendonly", "no", "--notify-keyspace-events", "Ex"]
+    image: redis:7
+    # No persistence on purpose: Redis is disposable, Postgres is the source of truth.
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports: ["127.0.0.1:${REDIS_PORT:-6390}:6379"]
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
@@ -43,12 +42,12 @@ services:
 
   api:
     <<: *app
-    ports: ["127.0.0.1:${API_PORT:-8100}:8000"]
+    ports: ["127.0.0.1:${API_PORT:-8000}:8000"]
     depends_on:
       migrate: { condition: service_completed_successfully }
       redis: { condition: service_healthy }
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health')"]
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://localhost:8000/health/live')"]
       interval: 5s
       timeout: 3s
       retries: 20

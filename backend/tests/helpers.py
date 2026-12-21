@@ -1,5 +1,6 @@
 """Small builders shared by the tests. Every test makes its own users and shows."""
 
+import asyncio
 import uuid
 from dataclasses import dataclass
 from datetime import datetime, timedelta
@@ -90,3 +91,20 @@ async def create_show(
     assert response.status_code == 201, response.text
     body: dict[str, Any] = response.json()
     return body
+
+
+async def new_users(client: AsyncClient, count: int, prefix: str = "racer") -> list[TestUser]:
+    return list(await asyncio.gather(*(new_user(client, prefix) for _ in range(count))))
+
+
+async def seat_ids(client: AsyncClient, show_id: int) -> list[int]:
+    seat_map = (await client.get(f"/shows/{show_id}/seats")).json()
+    return [seat["id"] for seat in seat_map["seats"]]
+
+
+async def hold(
+    client: AsyncClient, user: TestUser, show_id: int, ids: list[int], **headers: str
+) -> Any:
+    return await client.post(
+        f"/shows/{show_id}/holds", json={"seat_ids": ids}, headers={**user.headers, **headers}
+    )

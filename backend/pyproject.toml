@@ -80,6 +80,8 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Header", "fastapi.Query"]
 "src/seatlock/migrations/**" = ["ERA"]
 "scripts/**" = ["T20", "S101"]
 "src/seatlock/cli.py" = ["T20"]
+# Route handlers list their dependencies as parameters; that is how FastAPI injects them.
+"src/seatlock/api/routers/**" = ["PLR0917"]
 
 [tool.mypy]
 python_version = "3.12"

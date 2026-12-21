@@ -11,9 +11,13 @@ from seatlock.core.security import TokenIssuer
 from seatlock.db import SessionFactory, create_engine, create_session_factory
 from seatlock.migrations_info import head_revision
 from seatlock.services.auth import AuthService
+from seatlock.services.availability import AvailabilityService
 from seatlock.services.health import HealthService
+from seatlock.services.holds import HoldService
+from seatlock.services.notifier import SeatNotifier
 from seatlock.services.seed import SeedService
 from seatlock.services.shows import ShowService
+from seatlock.services.sweeper import Sweeper
 
 
 @dataclass
@@ -27,6 +31,10 @@ class Container:
     auth: AuthService
     shows: ShowService
     seed: SeedService
+    notifier: SeatNotifier
+    holds: HoldService
+    availability: AvailabilityService
+    sweeper: Sweeper
 
     async def close(self) -> None:
         await self.redis.aclose()
@@ -51,6 +59,7 @@ def build_container(settings: Settings, *, clock: Clock | None = None) -> Contai
     sessions = create_session_factory(engine)
     redis = create_redis(settings.redis_url)
     clock = clock or SystemClock()
+    notifier = SeatNotifier()
     return Container(
         settings=settings,
         clock=clock,
@@ -61,4 +70,8 @@ def build_container(settings: Settings, *, clock: Clock | None = None) -> Contai
         auth=AuthService(sessions, settings, clock, TokenIssuer(settings, clock)),
         shows=ShowService(sessions, clock),
         seed=SeedService(sessions, settings, clock),
+        notifier=notifier,
+        holds=HoldService(sessions, settings, clock, notifier),
+        availability=AvailabilityService(sessions, clock),
+        sweeper=Sweeper(sessions, settings, clock, notifier),
     )

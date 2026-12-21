@@ -14,7 +14,7 @@ def production(**overrides: Any) -> Settings:
     values: dict[str, Any] = {
         "app_env": "production",
         "database_url": "postgresql://u:p@db/seatlock",
-        "redis_url": "rediss://default:pw@redis:6379",
+        "redis_url": "rediss://redis.example:6379",
         "jwt_secret": STRONG,
         "qr_signing_secret": STRONG + "q",
         "cors_origins": "https://seatlock.example",

@@ -24,6 +24,7 @@ from seatlock.services.holds import HoldService
 from seatlock.services.notifier import SeatNotifier
 from seatlock.services.orders import OrderService
 from seatlock.services.ratelimit import RateLimiter
+from seatlock.services.realtime import SeatHub, SeatPublisher, SeatSubscriber
 from seatlock.services.seed import SeedService
 from seatlock.services.settlement import Settlement
 from seatlock.services.shows import ShowService
@@ -52,6 +53,8 @@ class Container:
     cancellation: CancellationService
     webhooks: WebhookService
     sweeper: Sweeper
+    hub: SeatHub
+    subscriber: SeatSubscriber
 
     async def close(self) -> None:
         await self.redis.aclose()
@@ -92,6 +95,8 @@ def build_container(
     notifier = SeatNotifier()
     notifier.subscribe(SeatCacheInvalidator(cache))
     notifier.subscribe_holds(HoldMirrorWriter(guard, clock, settings))
+    hub = SeatHub()
+    notifier.subscribe(SeatPublisher(guard, hub))
     effects = EffectRunner(sessions, gateway, notifier)
     settlement = Settlement(settings)
     shows = ShowService(sessions, clock)
@@ -119,4 +124,6 @@ def build_container(
         ),
         webhooks=webhooks,
         sweeper=Sweeper(sessions, settings, clock, effects, gateway, webhooks),
+        hub=hub,
+        subscriber=SeatSubscriber(redis, guard, hub),
     )

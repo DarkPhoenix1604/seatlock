@@ -7,7 +7,16 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from seatlock.api.routers import admin, auth, holds, orders, shows, system, webhooks
+from seatlock.api.routers import (
+    admin,
+    auth,
+    holds,
+    orders,
+    realtime,
+    shows,
+    system,
+    webhooks,
+)
 from seatlock.config import Settings, get_settings
 from seatlock.container import build_container
 from seatlock.core.activity import ActivityTracker
@@ -35,7 +44,9 @@ def create_app(
         container = build_container(settings, clock=clock, gateway=gateway)
         app.state.container = container
         app.state.activity = activity
+        app.state.hub = container.hub
         stop = asyncio.Event()
+        subscriber_task = asyncio.create_task(container.subscriber.run(stop))
         sweeper_task = None
         if settings.sweeper_mode == "inprocess":
             app.state.sweeper_loop = SweeperLoop(
@@ -49,6 +60,7 @@ def create_app(
             yield
         finally:
             stop.set()
+            await subscriber_task
             if sweeper_task is not None:
                 await sweeper_task
             await container.close()
@@ -75,6 +87,7 @@ def create_app(
         holds.router,
         orders.router,
         webhooks.router,
+        realtime.router,
         admin.router,
     ):
         app.include_router(router)

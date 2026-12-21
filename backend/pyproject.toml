@@ -79,6 +79,7 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Header", "fastapi.Query"]
 "loadtest/**" = ["S105", "S106", "S311", "T20"]
 "src/seatlock/migrations/**" = ["ERA"]
 "scripts/**" = ["T20", "S101"]
+"src/seatlock/cli.py" = ["T20"]
 
 [tool.mypy]
 python_version = "3.12"

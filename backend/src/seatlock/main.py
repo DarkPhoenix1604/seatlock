@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from seatlock.api.routers import system
+from seatlock.api.routers import admin, auth, shows, system
 from seatlock.config import Settings, get_settings
 from seatlock.container import build_container
 from seatlock.core.clock import Clock
@@ -43,5 +43,6 @@ def create_app(settings: Settings | None = None, *, clock: Clock | None = None) 
     )
     # Added last so it is outermost and also covers CORS preflights.
     app.add_middleware(RequestContextMiddleware)
-    app.include_router(system.router)
+    for router in (system.router, auth.router, shows.router, admin.router):
+        app.include_router(router)
     return app

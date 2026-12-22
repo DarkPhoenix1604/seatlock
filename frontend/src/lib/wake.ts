@@ -71,6 +71,12 @@ export function noteAwake(): void {
   if (state?.phase === "unreachable") set({ phase: "awake", startedAt: state.startedAt });
 }
 
+/** Resolves once the wake check settles: true if the API answered. */
+export async function whenAwake(): Promise<boolean> {
+  await ensureAwake();
+  return state?.phase === "awake";
+}
+
 /** Start over after "unreachable", from the banner's retry button. */
 export function retryWake(): Promise<void> {
   running = null;

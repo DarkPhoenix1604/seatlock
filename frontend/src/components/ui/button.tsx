@@ -1,5 +1,5 @@
 import { Slot } from "@radix-ui/react-slot";
-import type { ButtonHTMLAttributes } from "react";
+import type { ComponentProps } from "react";
 
 import { cn } from "@/lib/cn";
 
@@ -29,7 +29,7 @@ const sizes: Record<Size, string> = {
   lg: "h-14 px-8 text-lead",
 };
 
-export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+export type ButtonProps = ComponentProps<"button"> & {
   variant?: Variant;
   size?: Size;
   /** Renders its child (a link) with button styling instead of a <button>. */

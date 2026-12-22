@@ -248,7 +248,8 @@ export function SeatMap({
                       tabStop={canUse ? (seat.id === rovingId ? 0 : -1) : undefined}
                       pulse={pulses?.get(seat.id) ?? 0}
                       hatchId={hatchId}
-                      progress={holdProgress}
+                      // Only held seats draw the ring, so only they re-render as it drains.
+                      progress={state === "held-mine" ? holdProgress : 1}
                     />
                   );
                 })}

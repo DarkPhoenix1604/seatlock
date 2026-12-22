@@ -1,19 +1,10 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect } from "react";
 
 import { cn } from "@/lib/cn";
+import { useTheme } from "@/lib/hooks/use-theme";
 import { THEME_STORAGE_KEY, type Theme } from "@/lib/theme";
-
-function readTheme(): Theme {
-  return document.documentElement.dataset.theme === "light" ? "light" : "dark";
-}
-
-function subscribe(onChange: () => void): () => void {
-  const observer = new MutationObserver(onChange);
-  observer.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
-  return () => observer.disconnect();
-}
 
 function hasStoredChoice(): boolean {
   try {
@@ -23,13 +14,9 @@ function hasStoredChoice(): boolean {
   }
 }
 
-/**
- * Reads the theme from the attribute the boot script already set, so the
- * toggle never disagrees with what is painted. The server snapshot is "dark"
- * (the fallback); React re-renders with the real value right after hydration.
- */
-export function ThemeToggle({ className }: { className?: string }) {
-  const theme = useSyncExternalStore(subscribe, readTheme, () => "dark" as Theme);
+/** Flips the theme and remembers the choice; until then it follows the OS. */
+export function ThemeToggle({ className, compact = false }: { className?: string; compact?: boolean }) {
+  const theme = useTheme();
 
   useEffect(() => {
     // Until the user picks, keep following the OS setting live.
@@ -65,7 +52,10 @@ export function ThemeToggle({ className }: { className?: string }) {
         <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
         <path d="M8 1.75a6.25 6.25 0 0 1 0 12.5Z" fill="currentColor" />
       </svg>
-      <span suppressHydrationWarning>{theme}</span>
+      {/* Compact (the header on a phone) keeps the icon; the button's label still names the action. */}
+      <span suppressHydrationWarning className={compact ? "hidden sm:inline" : undefined}>
+        {theme}
+      </span>
     </button>
   );
 }

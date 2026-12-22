@@ -42,7 +42,8 @@ export class ApiError extends Error {
 
 const PROBLEM_FIELDS = new Set(["type", "title", "status", "detail", "code", "request_id", "instance"]);
 
-async function toApiError(response: Response): Promise<ApiError> {
+/** Read an error response (a problem document, or anything else) as an ApiError. */
+export async function toApiError(response: Response): Promise<ApiError> {
   let body: Record<string, unknown> = {};
   try {
     body = (await response.json()) as Record<string, unknown>;

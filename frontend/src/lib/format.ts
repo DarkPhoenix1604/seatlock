@@ -64,3 +64,19 @@ export function formatCountdown(totalSeconds: number): string {
 export function formatOrderCode(id: number): string {
   return `SL-${String(id).padStart(6, "0")}`;
 }
+
+export function formatTicketCode(id: number): string {
+  return `TK-${String(id).padStart(6, "0")}`;
+}
+
+const stamp = new Intl.DateTimeFormat("en-IN", {
+  timeZone: TIME_ZONE,
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+});
+
+/** "22 Dec 2026": when something happened, rather than when a show starts. */
+export function formatStamp(iso: string): string {
+  return stamp.format(new Date(iso));
+}

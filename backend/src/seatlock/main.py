@@ -10,8 +10,10 @@ from fastapi.middleware.cors import CORSMiddleware
 from seatlock.api.routers import (
     admin,
     auth,
+    dev,
     holds,
     orders,
+    payments,
     realtime,
     shows,
     system,
@@ -80,15 +82,21 @@ def create_app(
     )
     # Added last so it is outermost and also covers CORS preflights.
     app.add_middleware(RequestContextMiddleware, activity=activity)
-    for router in (
+    routers = [
         system.router,
         auth.router,
         shows.router,
         holds.router,
         orders.router,
+        payments.router,
         webhooks.router,
         realtime.router,
         admin.router,
-    ):
+    ]
+    # Test payments exist only outside production: there the route is not
+    # merely refused, it is absent. It also refuses a real gateway (dev.py).
+    if settings.app_env != "production":
+        routers.append(dev.router)
+    for router in routers:
         app.include_router(router)
     return app

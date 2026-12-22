@@ -59,3 +59,8 @@ export function formatCountdown(totalSeconds: number): string {
   const seconds = s % 60;
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
+
+/** Short reference codes, zero-padded so they line up in lists. */
+export function formatOrderCode(id: number): string {
+  return `SL-${String(id).padStart(6, "0")}`;
+}

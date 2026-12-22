@@ -9,3 +9,6 @@ export const WS_BASE_URL = (process.env.NEXT_PUBLIC_WS_BASE_URL ?? API_BASE_URL.
   /\/+$/,
   "",
 );
+
+/** Publishable (pk_test_...) only; unset means the Payment Element is not offered. */
+export const STRIPE_PUBLISHABLE_KEY = process.env.NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY || null;

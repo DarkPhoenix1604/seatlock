@@ -290,7 +290,8 @@ function ThemePanel({ theme }: { theme: Theme }) {
         </Section>
 
         <Section index={7} eyebrow="States" title="Nothing ships without these.">
-          <div className="grid gap-6 lg:grid-cols-3">
+          {/* An explicit column (minmax(0, 1fr)) lets the fixed-width skeleton bars shrink on a 320px phone. */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             <div className="flex flex-col gap-4">
               <p className="font-mono text-meta uppercase text-muted">Loading · shaped like the card</p>
               <Card className="overflow-hidden">

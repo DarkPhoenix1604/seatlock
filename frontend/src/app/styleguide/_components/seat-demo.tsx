@@ -56,9 +56,10 @@ export function SeatDemo() {
   return (
     <div className="flex flex-col gap-6">
       <div className="flex flex-col items-start gap-2">
+        {/* Under 360px the seats shrink to 24px (still a full touch target) so ten fit a 320px phone. */}
         {ROWS.map((row) => (
           <div key={row} className="flex items-center gap-0.5 sm:gap-1">
-            <span className="w-5 font-mono text-meta text-muted sm:w-6">{row}</span>
+            <span className="w-4 font-mono text-meta text-muted min-[360px]:w-5 sm:w-6">{row}</span>
             {Array.from({ length: PER_ROW }, (_, i) => {
               const id = `${row}${i + 1}`;
               const state = states[id];
@@ -70,12 +71,12 @@ export function SeatDemo() {
                   aria-label={`Seat ${id}, ${SEAT_STATE_LABEL[state]}`}
                   disabled={!isSelectable(state)}
                   onClick={() => toggle(id)}
-                  className="group grid size-7 place-items-center rounded-sm disabled:cursor-not-allowed sm:size-9"
+                  className="group grid size-6 place-items-center rounded-sm disabled:cursor-not-allowed min-[360px]:size-7 sm:size-9"
                 >
                   <SeatGlyph
                     state={state}
                     progress={0.62}
-                    className="size-[1.375rem] transition-transform sm:size-7 duration-200 ease-out-soft group-enabled:group-hover:-translate-y-0.5"
+                    className="size-5 transition-transform min-[360px]:size-[1.375rem] sm:size-7 duration-200 ease-out-soft group-enabled:group-hover:-translate-y-0.5"
                   />
                 </button>
               );

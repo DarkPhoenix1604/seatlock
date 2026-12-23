@@ -1,7 +1,8 @@
 # SeatLock
 
-**Live demo:** not deployed yet. The free-tier deployment (Vercel, Render,
-Neon, Upstash) is the next step, and its link and demo login will go here.
+**Live demo:** not deployed yet. It runs on free tiers (Vercel, Render, Neon,
+Upstash), set up by the runbook in [docs/DEPLOY.md](docs/DEPLOY.md); the link
+and the demo login go here once it is live.
 **Cold start:** on the free tier, the first request after the API has been
 idle can take about a minute; the site shows a "waking up" state while it
 does.
@@ -35,7 +36,7 @@ hall.
 backend/    API, worker, migrations, tests, load test
 frontend/   Next.js web app and its Playwright tests
 infra/      Prometheus and Grafana provisioning
-docs/       screenshots, design QA, Lighthouse report
+docs/       deployment runbook, screenshots, design QA, Lighthouse report
 scripts/    repo-wide checks (no credentials in git)
 ```
 
@@ -90,6 +91,11 @@ flowchart LR
     gha -- "migrate + seed" --> neon
     gha -- "deploy hook, smoke test" --> render
 ```
+
+Each push to `main` that passes CI migrates Neon, seeds it, deploys that
+exact commit to Render, waits for it to serve and smoke-tests it
+(`.github/workflows/deploy.yml`); [docs/DEPLOY.md](docs/DEPLOY.md) covers
+setting it up, and where the deployed stack differs from the local one.
 
 The API never holds a transaction open across a network call, and nothing in
 Redis is needed for correctness: if Redis goes away, seat maps are read from

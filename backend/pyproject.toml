@@ -72,6 +72,10 @@ ignore = [
     "PLR0917", # same reasoning as PLR0913: explicit parameters over a bag object
 ]
 
+[tool.ruff.lint.isort]
+# The load test lives beside src/, not in it; its imports group with ours.
+known-first-party = ["seatlock", "tests", "loadtest"]
+
 [tool.ruff.lint.flake8-bugbear]
 extend-immutable-calls = ["fastapi.Depends", "fastapi.Header", "fastapi.Query"]
 

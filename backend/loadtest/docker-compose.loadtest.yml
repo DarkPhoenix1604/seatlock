@@ -1,0 +1,14 @@
+# Layered on the root docker-compose.yml for a load-test run only:
+#
+#   docker compose -f docker-compose.yml -f backend/loadtest/docker-compose.loadtest.yml up -d --build
+#
+# Every simulated user comes from one IP, so the per-IP login limit (20 a
+# minute) would stop the 100 racers from even signing in, and the per-user
+# hold limit (10 a minute) would cap what is measured at the limiter, not the
+# locking. Both are lifted here; the limiter has its own tests in
+# tests/test_ratelimit_cache_metrics.py.
+services:
+  api:
+    environment:
+      AUTH_RATE_LIMIT_PER_MINUTE: "100000"
+      HOLD_RATE_LIMIT_PER_MINUTE: "100000"

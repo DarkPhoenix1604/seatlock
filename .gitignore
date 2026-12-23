@@ -19,5 +19,5 @@ out/
 *.tsbuildinfo
 next-env.d.ts
 
-loadtest/results/
+backend/loadtest/results/
 .DS_Store

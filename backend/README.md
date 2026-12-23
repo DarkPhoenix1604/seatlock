@@ -13,6 +13,7 @@ src/seatlock/
   payments/       Stripe client interface, real and fake implementations
   migrations/     Alembic revisions (packaged as seatlock:migrations)
 tests/            pytest against real Postgres and Redis (testcontainers)
+loadtest/         Locust load test and its no-double-sale check (local only; see the root README)
 ```
 
 ```sh

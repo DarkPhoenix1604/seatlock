@@ -64,6 +64,11 @@ function LiveShow({ show }: { show: Show }) {
   const [lost, setLost] = useState<ReadonlySet<number>>(() => new Set());
   const [conflict, setConflict] = useState<Conflict | null>(null);
   const [expired, setExpired] = useState(false);
+  // The seats of this buyer's hold that just ran out, each with the version
+  // the hold wrote. The map calls them held until it re-reads them a second
+  // later; at that version the hold was this buyer's own, so they show as
+  // the pick, not as someone else's. Any later write moves the version on.
+  const [endedHold, setEndedHold] = useState<ReadonlyMap<number, number>>(() => new Map());
   const [releasing, setReleasing] = useState(false);
   const [flashes, setFlashes] = useState<ReadonlyMap<number, number>>(() => new Map());
   const [activeTiers, setActiveTiers] = useState<ReadonlySet<string> | null>(null);
@@ -83,8 +88,16 @@ function LiveShow({ show }: { show: Show }) {
     }
     // Keep the seats as the pick, so holding them again is one press.
     setSelected(ended.seatIds);
-    if (ended.status === "expired") setExpired(true);
-    else toast("Your hold ended", { description: "It was released, perhaps from another tab. Your pick is kept." });
+    if (ended.status === "expired") {
+      setExpired(true);
+      const versions = ended.seatIds.flatMap((id) => {
+        const seat = index?.get(id);
+        return seat ? [[id, seat.version] as const] : [];
+      });
+      setEndedHold(new Map(versions));
+    } else {
+      toast("Your hold ended", { description: "It was released, perhaps from another tab. Your pick is kept." });
+    }
   };
   const { hold, placing, now, place, resume, release, verify } = useHold(show.id, holdEnded);
   const locked = hold !== null || placing !== null;
@@ -151,14 +164,19 @@ function LiveShow({ show }: { show: Show }) {
 
   const tierOn = (tier: string) => activeTiers === null || activeTiers.has(tier);
   const seatOf = (id: number) => index?.get(id);
-  const isFree = (id: number) => seatOf(id)?.status === "available" && !lost.has(id);
+  const heldByEndedHold = (id: number) => {
+    const seat = seatOf(id);
+    return seat?.status === "held" && endedHold.get(id) === seat.version;
+  };
+  const isOpen = (id: number) => seatOf(id)?.status === "available" || heldByEndedHold(id);
+  const isFree = (id: number) => isOpen(id) && !lost.has(id);
   const ownIds = hold ? hold.seatIds : placing ? new Set(placing) : NO_SEATS;
   const nameOf = (id: number) => {
     const seat = layout?.byId.get(id);
     return seat ? `${seat.row}${seat.number}` : `#${id}`;
   };
   // A restored pick may include seats sold while the visitor was away.
-  const pick = selected.filter((id) => seatOf(id) === undefined || seatOf(id)?.status === "available");
+  const pick = selected.filter((id) => seatOf(id) === undefined || isOpen(id));
 
   const stateOf = (id: number): SeatVisualState => {
     if (lost.has(id)) return "lost";
@@ -167,13 +185,13 @@ function LiveShow({ show }: { show: Show }) {
     if (ownIds.has(id)) return "held-mine";
     const seat = seatOf(id);
     if (!seat) return "booked";
-    if (seat.status === "held") return "held-other";
+    if (seat.status === "held" && !heldByEndedHold(id)) return "held-other";
     if (seat.status === "booked") return "booked";
     return selected.includes(id) ? "selected" : "available";
   };
   const selectable = (id: number) => {
     const seat = seatOf(id);
-    if (locked || !onSale || !seat || lost.has(id) || seat.status !== "available") return false;
+    if (locked || !onSale || !seat || lost.has(id) || !isOpen(id)) return false;
     return selected.includes(id) || tierOn(seat.tier);
   };
   const dimmed = (id: number) => {

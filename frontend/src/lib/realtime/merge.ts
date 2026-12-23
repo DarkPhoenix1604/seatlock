@@ -15,9 +15,18 @@ export type SeatIndex = ReadonlyMap<number, Seat>;
 
 export type MergeResult = {
   index: SeatIndex;
-  /** Seats whose status changed: these pulse, and may knock out a selection. */
+  /**
+   * Seats whose status changed, or that a new hold took over: these pulse,
+   * and may knock out a selection.
+   */
   changed: Seat[];
 };
+
+// Held again at a newer version means another hold took the seat (the one
+// before it ran out), which matters as much as a change of status.
+function isChange(current: Seat, next: Seat): boolean {
+  return current.status !== next.status || next.status === "held";
+}
 
 const STATUS_FOR_EVENT: Record<SeatEventType, SeatStatus> = {
   "seat.held": "held",
@@ -40,9 +49,21 @@ export function applyEvent(index: SeatIndex, event: SeatEvent): MergeResult {
     next ??= new Map(index);
     const updated: Seat = { ...current, status, version: event.version };
     next.set(id, updated);
-    if (current.status !== status) changed.push(updated);
+    if (isChange(current, updated)) changed.push(updated);
   }
   return { index: next ?? index, changed };
+}
+
+/*
+ * A hold that runs out frees its seats without a write: until the sweeper
+ * gets to it, the API reports such a seat "available" at the version it was
+ * held with (every seat of a hold gets the version its seat.held event
+ * carries, so event and map agree). Expiry only goes one way, so at an equal
+ * version a snapshot's "available" replaces "held", and never the reverse.
+ */
+function isNewer(seat: Seat, current: Seat): boolean {
+  if (seat.version !== current.version) return seat.version > current.version;
+  return current.status === "held" && seat.status === "available";
 }
 
 export function applySnapshot(index: SeatIndex, seats: readonly Seat[]): MergeResult {
@@ -50,10 +71,10 @@ export function applySnapshot(index: SeatIndex, seats: readonly Seat[]): MergeRe
   const changed: Seat[] = [];
   for (const seat of seats) {
     const current = index.get(seat.id);
-    if (current !== undefined && seat.version <= current.version) continue;
+    if (current !== undefined && !isNewer(seat, current)) continue;
     next ??= new Map(index);
     next.set(seat.id, seat);
-    if (current !== undefined && current.status !== seat.status) changed.push(seat);
+    if (current !== undefined && isChange(current, seat)) changed.push(seat);
   }
   return { index: next ?? index, changed };
 }

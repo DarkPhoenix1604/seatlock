@@ -29,6 +29,12 @@ describe("applyEvent", () => {
     expect(stale.changed).toEqual([]);
   });
 
+  it("reports a seat that a new hold took over after the last one ran out", () => {
+    const index = indexSeats([seat(1, "held", 7)]);
+    const { changed } = applyEvent(index, event("seat.held", [1], 12));
+    expect(changed).toMatchObject([{ id: 1, status: "held", version: 12 }]);
+  });
+
   it("skips seats that are not in this show", () => {
     const index = indexSeats([seat(1, "available", 1)]);
     const { index: next, changed } = applyEvent(index, event("seat.booked", [999], 50));
@@ -43,6 +49,21 @@ describe("applySnapshot", () => {
     const afterEvent = applyEvent(indexSeats([seat(1, "available", 3)]), event("seat.booked", [1], 20)).index;
     const { index, changed } = applySnapshot(afterEvent, [seat(1, "held", 12)]);
     expect(index.get(1)).toMatchObject({ status: "booked", version: 20 });
+    expect(changed).toEqual([]);
+  });
+
+  it("frees a seat whose hold ran out, which keeps its version until the sweeper writes", () => {
+    const index = indexSeats([seat(1, "held", 7), seat(2, "held", 8)]);
+    const { index: next, changed } = applySnapshot(index, [seat(1, "available", 7), seat(2, "held", 8)]);
+    expect(next.get(1)).toMatchObject({ status: "available", version: 7 });
+    expect(changed.map((s) => s.id)).toEqual([1]);
+  });
+
+  it("never brings back a hold at the version it ran out at", () => {
+    // A second API instance whose clock lags could still call the seat held.
+    const index = indexSeats([seat(1, "available", 7)]);
+    const { index: next, changed } = applySnapshot(index, [seat(1, "held", 7)]);
+    expect(next).toBe(index);
     expect(changed).toEqual([]);
   });
 

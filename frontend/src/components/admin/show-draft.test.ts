@@ -130,14 +130,15 @@ describe("previewSeats", () => {
     expect(seats[2]).toMatchObject({ tier: "Back", price_paise: 49_900 });
   });
 
-  it("leaves out rows that are not finished, and repeated letters", () => {
+  it("leaves out the rows the form would refuse", () => {
     const { seats, skipped } = previewSeats([
       row("r1", "A", "2", "Front", "899"),
       row("r2", "B", "3", "", "499"),
       row("r3", "A", "4", "Back", "499"),
+      row("r4", "D", "4", "Front", "950"),
     ]);
     expect(seats.map((s) => `${s.row_label}${s.seat_number}`)).toEqual(["A1", "A2"]);
-    expect(skipped).toBe(2);
+    expect(skipped).toBe(3);
   });
 });
 

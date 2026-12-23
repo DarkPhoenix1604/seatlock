@@ -90,6 +90,31 @@ function checkRow(row: DraftRow, labelTaken: boolean): { errors: RowErrors; spec
   return { errors, spec: ok ? { label, count, tier, price_paise: price * 100 } : null };
 }
 
+type ReviewedRow = { key: string; errors: RowErrors; spec: ShowRowSpec | null };
+
+/**
+ * Every row checked in order, with the two rules that span rows: a letter
+ * is used once, and a tier has one price. The show page lists each tier at
+ * one price (the API groups seats by tier and reports the lowest), so a
+ * second price for the same tier would mislabel seats there. A row with any
+ * problem has no spec: the form refuses it and the preview leaves it out.
+ */
+function reviewRows(rows: readonly DraftRow[]): ReviewedRow[] {
+  const labels = new Set<string>();
+  const tierPrices = new Map<string, { pricePaise: number; label: string }>();
+  return rows.map((row) => {
+    const label = row.label.trim();
+    const { errors, spec } = checkRow(row, labels.has(label));
+    if (label) labels.add(label);
+    if (!spec) return { key: row.key, errors, spec };
+    const first = tierPrices.get(spec.tier);
+    if (!first) tierPrices.set(spec.tier, { pricePaise: spec.price_paise, label: spec.label });
+    if (!first || first.pricePaise === spec.price_paise) return { key: row.key, errors, spec };
+    const price = `${spec.tier} is ${formatRupees(first.pricePaise)} in row ${first.label}. A tier has one price.`;
+    return { key: row.key, errors: { ...errors, price }, spec: null };
+  });
+}
+
 /** Field errors, and the request body once there are none. */
 export function validateDraft(draft: ShowDraft, now: Date): { errors: DraftErrors; body: CreateShowBody | null } {
   const errors: DraftErrors = { byRow: {} };
@@ -110,28 +135,10 @@ export function validateDraft(draft: ShowDraft, now: Date): { errors: DraftError
   if (draft.rows.length === 0) errors.rows = "Add at least one row.";
   else if (draft.rows.length > MAX_ROWS) errors.rows = `A hall has at most ${MAX_ROWS} rows.`;
 
-  const labels = new Set<string>();
-  // One price per tier. The show page lists each tier at one price (the API
-  // groups seats by tier and reports the lowest), so a second price for the
-  // same tier would mislabel seats there.
-  const tierPrices = new Map<string, { pricePaise: number; label: string }>();
   const rows: ShowRowSpec[] = [];
-  for (const row of draft.rows) {
-    const label = row.label.trim();
-    const { errors: rowErrors, spec } = checkRow(row, labels.has(label));
-    if (label) labels.add(label);
-    if (spec) {
-      const first = tierPrices.get(spec.tier);
-      if (!first) {
-        tierPrices.set(spec.tier, { pricePaise: spec.price_paise, label: spec.label });
-        rows.push(spec);
-      } else if (first.pricePaise !== spec.price_paise) {
-        rowErrors.price = `${spec.tier} is ${formatRupees(first.pricePaise)} in row ${first.label}. A tier has one price.`;
-      } else {
-        rows.push(spec);
-      }
-    }
-    if (Object.keys(rowErrors).length > 0) errors.byRow[row.key] = rowErrors;
+  for (const { key, errors: rowErrors, spec } of reviewRows(draft.rows)) {
+    if (spec) rows.push(spec);
+    else errors.byRow[key] = rowErrors;
   }
 
   const valid =
@@ -140,19 +147,15 @@ export function validateDraft(draft: ShowDraft, now: Date): { errors: DraftError
 }
 
 /**
- * Seats for the live preview: every row that is complete so far, numbered
- * as the API numbers them (rows in order, seats from 1), so the preview is
- * the hall the API will build. The ids are stand-ins in that same order,
- * which is the order the seat map lays rows out in.
+ * Seats for the live preview: every row the form would accept so far,
+ * numbered as the API numbers them (rows in order, seats from 1), so the
+ * preview is the hall the API will build. The ids are stand-ins in that
+ * same order, which is the order the seat map lays rows out in.
  */
 export function previewSeats(rows: readonly DraftRow[]): { seats: LayoutInput[]; skipped: number } {
   const seats: LayoutInput[] = [];
-  const labels = new Set<string>();
   let skipped = 0;
-  for (const row of rows) {
-    const label = row.label.trim();
-    const { spec } = checkRow(row, labels.has(label));
-    if (label) labels.add(label);
+  for (const { spec } of reviewRows(rows)) {
     if (!spec) {
       skipped += 1;
       continue;

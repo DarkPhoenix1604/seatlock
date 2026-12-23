@@ -1,14 +1,17 @@
 "use client";
 
 import { useRouter } from "next/navigation";
+import { useState } from "react";
 import { toast } from "sonner";
 
 import { RequireAdmin } from "@/components/auth/require-admin";
 import { Eyebrow } from "@/components/ui/eyebrow";
 import { Heading } from "@/components/ui/heading";
 import { Skeleton } from "@/components/ui/skeleton";
+import type { Show } from "@/lib/api/types";
 
 import { ShowBuilder } from "./show-builder";
+import { ShowList } from "./show-list";
 
 /** /admin: nothing renders but a skeleton until the access token says admin. */
 export function AdminConsole() {
@@ -21,6 +24,8 @@ export function AdminConsole() {
 
 function Console() {
   const router = useRouter();
+  // Shows made here join the top of the list without refetching it.
+  const [created, setCreated] = useState<Show[]>([]);
   // The token said admin and the database no longer does: the account was
   // demoted after the token was issued. Its next refresh brings the token
   // and the hint cookie into line.
@@ -39,7 +44,8 @@ function Console() {
         Build a hall row by row and put it on sale, or cancel a show and refund everyone who paid. The API checks your
         role again on every change.
       </p>
-      <ShowBuilder onForbidden={onForbidden} />
+      <ShowBuilder onCreated={(show) => setCreated((list) => [show, ...list])} onForbidden={onForbidden} />
+      <ShowList created={created} onForbidden={onForbidden} />
     </div>
   );
 }

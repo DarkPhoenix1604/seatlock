@@ -74,7 +74,9 @@ export function SeatMap({
 
   const onFrame = useEffectEvent((frame: { w: number; h: number }) => {
     setBox(frame);
-    zoom.open(frame, layout.centreX, CELL);
+    // A phone opens zoomed in to seats it can tap; a read-only map has
+    // nothing to tap, so it opens on the whole hall.
+    if (onToggle) zoom.open(frame, layout.centreX, CELL);
   });
 
   useEffect(() => {

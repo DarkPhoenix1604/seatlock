@@ -85,7 +85,8 @@ async def test_websocket_client_receives_seat_held_after_commit(
             )
             other = await session.get(Seat, ids[1])
         assert other is not None
-        assert event["version"] == max(seat.version, other.version)
+        # One version for the whole hold, and it is the one the event carries.
+        assert seat.version == other.version == event["version"]
 
         await client.delete(
             f"/holds/{created.json()['id']}", headers=(await new_user(client)).headers

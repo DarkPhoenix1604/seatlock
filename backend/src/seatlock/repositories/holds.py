@@ -125,17 +125,18 @@ async def insert_hold_seats(session: AsyncSession, hold_id: int, seat_ids: Seque
 
 
 async def mark_seats_held(session: AsyncSession, hold_id: int, seat_ids: Sequence[int]) -> int:
-    result = await session.execute(
+    # One version for every seat of the hold, the one its seat.held event
+    # carries, so clients store each seat at exactly the version the seat map
+    # reports. When the hold runs out before the sweeper frees it, the map
+    # calls the seat available at that same version, and a client can tell
+    # that is news about this hold rather than an older copy of the map.
+    version: int = await session.scalar(seat_version_seq.next_value())
+    await session.execute(
         update(Seat)
         .where(Seat.id.in_(seat_ids))
-        .values(
-            status=SeatStatus.HELD,
-            current_hold_id=hold_id,
-            version=seat_version_seq.next_value(),
-        )
-        .returning(Seat.version)
+        .values(status=SeatStatus.HELD, current_hold_id=hold_id, version=version)
     )
-    return max(result.scalars())
+    return version
 
 
 async def hold_seats(session: AsyncSession, hold_id: int) -> list[Seat]:

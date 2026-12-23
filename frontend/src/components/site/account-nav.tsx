@@ -4,15 +4,20 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { cn } from "@/lib/cn";
 import { loginPath } from "@/lib/session/next-path";
-import { signOut, useSession } from "@/lib/session/session";
+import { sessionRole, signOut, useSession } from "@/lib/session/session";
 
 /**
- * Bookings and Sign in / Sign out. The session is only known after
- * hydration (the server render cannot read it without giving up the static
- * shell), so until then an invisible "Sign in" holds its place: most
- * visitors are signed out and see no shift; a signed-in visitor sees the
- * links widen once.
+ * Admin (for admins), Bookings and Sign in / Sign out. The session is only
+ * known after hydration (the server render cannot read it without giving up
+ * the static shell), so until then an invisible "Sign in" holds its place:
+ * most visitors are signed out and see no shift; a signed-in visitor sees
+ * the links widen once.
+ *
+ * The Admin link follows the session's role, from the hint cookie until a
+ * token is fetched and from the token after. It is only a way in: /admin
+ * checks the token's role, and the API checks the database's.
  */
 export function AccountNav({ linkClassName }: { linkClassName: string }) {
   const session = useSession();
@@ -39,9 +44,16 @@ export function AccountNav({ linkClassName }: { linkClassName: string }) {
       </Link>
     );
   } else if (session.status !== "unknown") {
+    const admin = sessionRole(session) === "admin";
     content = (
       <>
-        <Link href="/bookings" className={linkClassName}>
+        {admin ? (
+          <Link href="/admin" className={linkClassName}>
+            Admin
+          </Link>
+        ) : null}
+        {/* A phone's header has room for one account link; an admin's is Admin. */}
+        <Link href="/bookings" className={cn(linkClassName, admin && "hidden sm:inline")}>
           Bookings
         </Link>
         <button

@@ -252,7 +252,9 @@ function LiveShow({ show }: { show: Show }) {
       const keep = ids.filter((id) => !lostIds.includes(id));
       const alternatives = layout ? nearestAlternatives(layout, lostIds, keep, isFree) : [];
       setSelected(keep);
-      markLost(lostIds, null);
+      // A brief shake, then the seat shows whose it is now; the note below
+      // keeps naming it for as long as the choice stays open.
+      markLost(lostIds, LOST_MS);
       setConflict({ lost: lostIds, keep, alternatives });
       flash(alternatives);
       // The live feed may not have carried the rival's hold yet.

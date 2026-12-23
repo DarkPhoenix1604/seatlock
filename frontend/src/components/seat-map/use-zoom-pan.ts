@@ -180,15 +180,19 @@ export function useZoomPan(svgRef: RefObject<SVGSVGElement | null>, width: numbe
     };
   }, [svgRef, width, height, apply]);
 
+  // The content can change size under a view (the admin preview grows and
+  // shrinks as rows are edited), so what is drawn is re-clamped to the
+  // current size. The next gesture starts from it and clamps again.
+  const shown = clampView(view, width, height);
   return {
-    view,
+    view: shown,
     smooth,
     zoomIn,
     zoomOut,
     fit,
     open,
     reveal,
-    canZoomIn: view.k < MAX_ZOOM - 1e-6,
-    canZoomOut: view.k > 1 + 1e-6,
+    canZoomIn: shown.k < MAX_ZOOM - 1e-6,
+    canZoomOut: shown.k > 1 + 1e-6,
   };
 }

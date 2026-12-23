@@ -30,6 +30,7 @@ export type SeatMapProps = {
   selectable: (id: number) => boolean;
   /** Outside the active price filter: drawn faint. */
   dimmed?: (id: number) => boolean;
+  /** Without it the map is a read-only view (the admin preview): arrows still move and show each seat. */
   onToggle?: (id: number) => void;
   /** Seat id -> change counter; each increment plays the pulse once. */
   pulses?: ReadonlyMap<number, number>;
@@ -168,6 +169,7 @@ export function SeatMap({
 
   const tipSeat = tip ? layout.byId.get(tip.id) : undefined;
   const totalSeats = layout.byId.size;
+  const pickable = onToggle !== undefined;
 
   return (
     <div className={cn("flex flex-col gap-3", className)}>
@@ -244,6 +246,7 @@ export function SeatMap({
                       pricePaise={seat.pricePaise}
                       state={state}
                       selectable={canUse}
+                      pickable={pickable}
                       dimmed={dimmed(seat.id)}
                       tabStop={canUse ? (seat.id === rovingId ? 0 : -1) : undefined}
                       pulse={pulses?.get(seat.id) ?? 0}
@@ -273,7 +276,8 @@ export function SeatMap({
         {tipSeat && box ? <SeatTip seat={tipSeat} state={stateOf(tipSeat.id)} layout={layout} view={zoom.view} box={box} /> : null}
       </div>
       <p id={hintId} className="font-mono text-meta text-muted">
-        {totalSeats} seats · Arrow keys move, Enter picks, + and − zoom · Pinch or ctrl-scroll to zoom, drag to pan
+        {totalSeats} seats · Arrow keys move{pickable ? ", Enter picks" : ""}, + and − zoom · Pinch or ctrl-scroll to zoom,
+        drag to pan
       </p>
     </div>
   );
@@ -288,6 +292,7 @@ type SeatNodeProps = {
   pricePaise: number;
   state: SeatVisualState;
   selectable: boolean;
+  pickable: boolean;
   dimmed: boolean;
   tabStop: 0 | -1 | undefined;
   pulse: number;
@@ -305,6 +310,7 @@ const SeatNode = memo(function SeatNode({
   pricePaise,
   state,
   selectable,
+  pickable,
   dimmed,
   tabStop,
   pulse,
@@ -323,7 +329,7 @@ const SeatNode = memo(function SeatNode({
       aria-selected={picked}
       aria-disabled={selectable ? undefined : true}
       transform={`translate(${x} ${y})`}
-      className={cn("seat", selectable && "cursor-pointer", dimmed && "opacity-25")}
+      className={cn("seat", selectable && pickable && "cursor-pointer", dimmed && "opacity-25")}
     >
       <g className="seat-lift">
         <SeatShape state={state} hatchId={hatchId} progress={progress} />

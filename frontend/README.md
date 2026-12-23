@@ -14,6 +14,24 @@ npm run build
 Open `/styleguide` to see every token, button, card, spec row and seat state
 rendered in both themes.
 
+## End-to-end tests
+
+`e2e/` holds test 19, run with Playwright against the local stack: two
+browsers racing for one seat, a full checkout on the fake Stripe path, the
+`/admin` gate, and axe on the landing, show and checkout pages in both themes.
+With the stack up and seeded (`docker compose up` and
+`docker compose run --rm api python -m seatlock.seed`, from the repo root):
+
+```sh
+npx playwright install chromium   # once
+npm run build
+npm run e2e                       # starts the built app on :3000 unless one is running
+```
+
+`E2E_API_URL` (default `http://localhost:8000`) and `E2E_PORT` (default
+`3000`) point the tests elsewhere; the API's `CORS_ORIGINS` must include the
+app's origin. Each test registers its own throwaway account.
+
 ## Layout
 
 ```

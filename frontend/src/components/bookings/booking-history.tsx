@@ -160,11 +160,14 @@ function BookingRow({ order }: { order: Order }) {
         >
           {order.show.title}
         </Link>
-        {/* The venue gives way before the order code does. */}
-        <span className="flex min-w-0 gap-1.5 text-small text-muted">
-          <span className="truncate">{order.show.venue}</span>
-          <span aria-hidden="true">·</span>
-          <span className="shrink-0 font-mono">{formatOrderCode(order.id)}</span>
+        {/* The line wraps rather than cut the venue's city; the order code
+            moves down whole, with its separator. */}
+        <span className="block text-small text-muted">
+          {order.show.venue}{" "}
+          <span className="whitespace-nowrap">
+            <span aria-hidden="true">· </span>
+            <span className="font-mono">{formatOrderCode(order.id)}</span>
+          </span>
         </span>
       </span>
       <span className="order-5 col-span-2 truncate font-mono text-small md:order-none md:col-span-1">{seats}</span>

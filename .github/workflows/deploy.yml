@@ -1,0 +1,97 @@
+name: Deploy
+
+# Production, after CI passes on main. Migrate Neon, seed it, deploy the exact
+# commit CI tested to Render, wait until that release serves, smoke-test it.
+# Render's free plan has no pre-deploy command, which is why migrations run
+# here. Every migration must keep the previous release working (expand/
+# contract, see the migration template): it runs before that release is
+# replaced, and it stays in place if the deploy is rolled back.
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    runs-on: ubuntu-latest
+    environment: production
+    # One deploy at a time, in order; a newer commit waits rather than racing
+    # this one's migration.
+    concurrency:
+      group: production
+      cancel-in-progress: false
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      API: ${{ secrets.PROD_API_URL }}
+      # Migrations and the seed read only DATABASE_URL (and the seed's account
+      # variables). These satisfy the app's settings loader and sign nothing.
+      APP_ENV: local
+      REDIS_URL: redis://127.0.0.1:6379/0
+      JWT_SECRET: unused-by-migrations-and-seed
+      QR_SIGNING_SECRET: unused-by-migrations-and-seed
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: backend/uv.lock
+      - run: uv sync --locked --no-dev
+
+      - name: Migrate
+        env:
+          DATABASE_URL: ${{ secrets.MIGRATIONS_DATABASE_URL }}
+        run: uv run --no-dev alembic upgrade head
+
+      - name: Seed
+        env:
+          DATABASE_URL: ${{ secrets.MIGRATIONS_DATABASE_URL }}
+          PROD_SEED_ENABLED: ${{ secrets.PROD_SEED_ENABLED }}
+          ADMIN_EMAIL: ${{ secrets.ADMIN_EMAIL }}
+          ADMIN_PASSWORD: ${{ secrets.ADMIN_PASSWORD }}
+          DEMO_USER_EMAIL: ${{ secrets.DEMO_USER_EMAIL }}
+          DEMO_USER_PASSWORD: ${{ secrets.DEMO_USER_PASSWORD }}
+        # Idempotent: also moves past demo shows forward so the demo never
+        # looks stale.
+        run: |
+          if [ "$PROD_SEED_ENABLED" != "true" ]; then
+            echo "PROD_SEED_ENABLED is not true; skipping the seed."
+            exit 0
+          fi
+          uv run --no-dev python -m seatlock.seed
+
+      - name: Deploy this commit to Render
+        env:
+          HOOK: ${{ secrets.RENDER_DEPLOY_HOOK_URL }}
+        # ref pins the commit CI tested, even if main has moved on since.
+        run: curl --fail --silent --show-error --request POST --output /dev/null "$HOOK&ref=$SHA"
+
+      - name: Wait for the release to serve
+        # The old release answers until the new one passes Render's health
+        # check, so wait for /health/live to name this commit, then for
+        # readiness (database reachable, schema at head). Builds on the free
+        # plan take a few minutes, and a cold start about one more.
+        run: |
+          deadline=$((SECONDS + 900))
+          until curl --fail --silent --max-time 90 "$API/health/live" \
+                  | jq --exit-status --arg sha "$SHA" '.release == $sha' > /dev/null \
+                && curl --fail --silent --max-time 90 --output /dev/null "$API/health/ready"; do
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              echo "::error::Release $SHA was not serving and ready after 15 minutes."
+              exit 1
+            fi
+            sleep 15
+          done
+          echo "Release $SHA is serving and ready."
+
+      - name: Smoke test
+        run: uv run --no-dev python ../scripts/smoke.py --api "$API"

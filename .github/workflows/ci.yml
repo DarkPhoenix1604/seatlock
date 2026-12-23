@@ -24,8 +24,8 @@ jobs:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
       - run: uv sync --locked
-      - run: uv run ruff check .
-      - run: uv run ruff format --check .
+      - run: uv run ruff check . ../scripts
+      - run: uv run ruff format --check . ../scripts
       - run: uv run mypy
       # testcontainers starts real Postgres and Redis on the runner's Docker.
       - run: uv run pytest --cov --cov-report=term-missing

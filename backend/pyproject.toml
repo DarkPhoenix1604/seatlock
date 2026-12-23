@@ -84,7 +84,8 @@ extend-immutable-calls = ["fastapi.Depends", "fastapi.Header", "fastapi.Query"]
 "tests/**" = ["S101", "S105", "S106", "S311", "PLR0915", "ASYNC110"]
 "loadtest/**" = ["S105", "S106", "S311", "T20"]
 "src/seatlock/migrations/**" = ["ERA"]
-"scripts/**" = ["T20", "S101"]
+# Repo-wide scripts (scripts/ at the root) print their progress.
+"../scripts/**" = ["T20", "S101"]
 "src/seatlock/cli.py" = ["T20"]
 
 [tool.mypy]

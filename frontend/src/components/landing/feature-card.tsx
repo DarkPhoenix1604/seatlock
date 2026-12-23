@@ -21,11 +21,7 @@ export function FeatureCard({ show, index }: { show: Show; index: number }) {
 
   return (
     <Card interactive className="group overflow-hidden">
-      <Link
-        href={`/shows/${show.slug}`}
-        className="grid rounded-card outline-offset-4 lg:grid-cols-12"
-        aria-label={`${show.title}, ${formatShowDate(show.starts_at)}. Pick seats`}
-      >
+      <div className="grid lg:grid-cols-12">
         <div className="relative aspect-[16/10] overflow-hidden lg:col-span-7 lg:aspect-auto lg:min-h-[26rem]">
           {seatMap.status === "loading" ? (
             <Skeleton className="absolute inset-0 rounded-none" />
@@ -41,7 +37,20 @@ export function FeatureCard({ show, index }: { show: Show; index: number }) {
         <div className="flex flex-col justify-between gap-10 p-6 md:p-10 lg:col-span-5">
           <div className="flex flex-col gap-5">
             <span className="font-mono text-meta text-muted">{String(index).padStart(2, "0")}</span>
-            <h3 className="text-title font-medium text-balance">{show.title}</h3>
+            <h3 className="text-title font-medium text-balance">
+              {/*
+                The title is the link, so its name is what it says (WCAG
+                2.5.3). Its overlay stretches it over the whole card, and the
+                focus ring is drawn on the overlay, just inside the edge,
+                because the card clips whatever falls outside it.
+              */}
+              <Link
+                href={`/shows/${show.slug}`}
+                className="after:absolute after:inset-0 after:rounded-card after:content-[''] focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring"
+              >
+                {show.title}
+              </Link>
+            </h3>
           </div>
           <SpecList
             specs={[
@@ -61,12 +70,12 @@ export function FeatureCard({ show, index }: { show: Show; index: number }) {
               },
             ]}
           />
-          <span className="inline-flex items-center gap-2 text-small font-medium">
+          <span aria-hidden="true" className="inline-flex items-center gap-2 text-small font-medium">
             {soldOut ? "See the seat map" : "Pick seats"}
             <Arrow className="transition-transform duration-200 ease-out-soft group-hover:translate-x-[3px]" />
           </span>
         </div>
-      </Link>
+      </div>
     </Card>
   );
 }

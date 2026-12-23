@@ -27,6 +27,12 @@ export type Show = {
 
 export type ShowPage = { items: Show[]; next_cursor: string | null };
 
+/** One row of a new show's hall, numbered from seat 1. */
+export type ShowRowSpec = { label: string; count: number; tier: string; price_paise: number };
+
+/** POST /admin/shows. Rows run front to back; starts_at carries its offset. */
+export type CreateShowBody = { title: string; venue: string; starts_at: string; rows: ShowRowSpec[] };
+
 export type SeatStatus = "available" | "held" | "booked";
 
 export type Seat = {

@@ -1,5 +1,5 @@
 import { apiFetch } from "./client";
-import type { Hold, Order, OrderPage, PaymentsConfig, SeatMap, Show, ShowPage, Stats, User } from "./types";
+import type { CreateShowBody, Hold, Order, OrderPage, PaymentsConfig, SeatMap, Show, ShowPage, Stats, User } from "./types";
 
 export const api = {
   live: (signal?: AbortSignal) => apiFetch<{ status: "ok" }>("/health/live", { signal }),
@@ -42,4 +42,19 @@ export const authed = {
       body: { outcome },
       accessToken: token,
     }),
+};
+
+/** Admin calls. The API answers 403 unless the database says the caller is an admin. */
+export const admin = {
+  /** Every show, past and cancelled included, newest first. */
+  shows: (token: string, cursor: string | null, signal?: AbortSignal) =>
+    apiFetch<ShowPage>(`/admin/shows?limit=20${cursor ? `&cursor=${encodeURIComponent(cursor)}` : ""}`, {
+      accessToken: token,
+      signal,
+    }),
+  createShow: (token: string, body: CreateShowBody, idempotencyKey: string) =>
+    apiFetch<Show>("/admin/shows", { method: "POST", body, accessToken: token, idempotencyKey }),
+  /** Idempotent: cancelling a cancelled show answers with the show as it is. */
+  cancelShow: (token: string, showId: number) =>
+    apiFetch<Show>(`/admin/shows/${showId}/cancel`, { method: "POST", accessToken: token }),
 };

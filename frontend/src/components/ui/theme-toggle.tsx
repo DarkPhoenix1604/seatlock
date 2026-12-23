@@ -41,7 +41,6 @@ export function ThemeToggle({ className, compact = false }: { className?: string
           // Storage can be blocked (private mode); the toggle still works for this visit.
         }
       }}
-      aria-label={`Switch to ${next} theme`}
       className={cn(
         "group inline-flex h-9 items-center gap-2 rounded-full px-3 font-mono text-meta uppercase text-muted ring-1 ring-inset ring-line",
         "transition-[box-shadow,color] duration-200 hover:text-fg hover:ring-line-strong",
@@ -52,9 +51,17 @@ export function ThemeToggle({ className, compact = false }: { className?: string
         <circle cx="8" cy="8" r="6.25" fill="none" stroke="currentColor" strokeWidth="1.5" />
         <path d="M8 1.75a6.25 6.25 0 0 1 0 12.5Z" fill="currentColor" />
       </svg>
-      {/* Compact (the header on a phone) keeps the icon; the button's label still names the action. */}
-      <span suppressHydrationWarning className={compact ? "hidden sm:inline" : undefined}>
+      {/*
+        The name is built from what is shown, "dark theme, switch to light",
+        so it starts with the visible word (WCAG 2.5.3: someone using speech
+        control says what they see). Compact, the header on a phone, hides
+        the word but keeps it in the name.
+      */}
+      <span suppressHydrationWarning className={compact ? "sr-only sm:not-sr-only" : undefined}>
         {theme}
+      </span>
+      <span suppressHydrationWarning className="sr-only">
+        {` theme, switch to ${next}`}
       </span>
     </button>
   );

@@ -2,10 +2,12 @@ import asyncio
 from datetime import timedelta
 from typing import Any
 
+import asyncpg
 import pytest
 from httpx import AsyncClient
 from sqlalchemy import func, select, update
 
+from seatlock.config import Settings
 from seatlock.container import Container
 from seatlock.core.clock import FrozenClock
 from seatlock.models import Hold, HoldSeat, HoldStatus, Seat, SeatStatus, Show, ShowStatus
@@ -246,6 +248,57 @@ async def test_release_frees_seats_and_is_idempotent(
     assert (await hold(client, other, show["id"], ids[:3])).status_code == 201
     # Owner can hold again right away: the released hold no longer counts.
     assert (await hold(client, owner, show["id"], ids[3:5])).status_code == 201
+
+
+async def _await_a_lock_wait(watcher: asyncpg.Connection) -> None:
+    for _ in range(200):
+        waiting = await watcher.fetchval(
+            "SELECT count(*) FROM pg_stat_activity"
+            " WHERE wait_event_type = 'Lock' AND datname = current_database()"
+        )
+        if waiting:
+            return
+        await asyncio.sleep(0.05)
+    raise AssertionError("the release never waited for the seat lock")
+
+
+async def test_release_locks_its_seats_in_id_order(
+    client: AsyncClient, settings: Settings, show: dict[str, Any]
+) -> None:
+    # Found by the load test: a release deadlocked against a hold request
+    # for the same seats. Replay it step by step on raw connections.
+    owner = await new_user(client)
+    low, high = (await seat_ids(client, show["id"]))[:2]
+    hold_id = (await hold(client, owner, show["id"], [low, high])).json()["id"]
+    url = settings.database_url.replace("+asyncpg", "", 1)
+    rival, watcher = await asyncpg.connect(url), await asyncpg.connect(url)
+    try:
+        # Rewrite the low seat (changing an indexed column, so no HOT update)
+        # so its row now sits after the high one: an unordered UPDATE would
+        # reach the high seat first.
+        await rival.execute(
+            "UPDATE seats SET status = 'available', current_hold_id = NULL WHERE id = $1", low
+        )
+        await rival.execute(
+            "UPDATE seats SET status = 'held', current_hold_id = $2 WHERE id = $1", low, hold_id
+        )
+        transaction = rival.transaction()
+        await transaction.start()
+        try:
+            # A hold request for both seats, part-way through its ascending pass.
+            await rival.execute("SELECT 1 FROM seats WHERE id = $1 FOR UPDATE", low)
+            release = asyncio.create_task(client.delete(f"/holds/{hold_id}", headers=owner.headers))
+            await _await_a_lock_wait(watcher)
+            # The release waits on the low seat holding no other: had it
+            # locked the high seat first, this would close a deadlock.
+            await rival.execute("SELECT 1 FROM seats WHERE id = $1 FOR UPDATE NOWAIT", high)
+        finally:
+            await transaction.rollback()
+        released = await release
+        assert (released.status_code, released.json()["status"]) == (200, "released")
+    finally:
+        await rival.close()
+        await watcher.close()
 
 
 async def test_hold_is_private_to_its_owner(client: AsyncClient, show: dict[str, Any]) -> None:

@@ -16,7 +16,7 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import datetime
 
-from sqlalchemy import func, select, update
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -95,12 +95,45 @@ async def lock_seat_rows(session: AsyncSession, seat_ids: Sequence[int]) -> list
     return list(result.scalars())
 
 
+async def lock_hold_and_requested_seats(
+    session: AsyncSession, hold_id: int, seat_ids: Sequence[int]
+) -> None:
+    """Lock a lapsed hold's seats and a new request's seats in one ascending pass.
+
+    Releasing the old seats and then locking the new ones would be two
+    ascending passes, and two passes are not one order: {9} then {5} can
+    deadlock against a request locking 5 then 9.
+    """
+    await session.execute(
+        select(Seat.id)
+        .where(or_(Seat.current_hold_id == hold_id, Seat.id.in_(seat_ids)))
+        .order_by(Seat.id)
+        .with_for_update()
+    )
+
+
 async def release_hold_seats(session: AsyncSession, hold_id: int) -> Freed:
     """Free the seats this hold still owns. Seats already taken over by another
-    hold (after lazy expiry) no longer point here and are left alone."""
+    hold (after lazy expiry) no longer point here and are left alone.
+
+    The seats are locked in ascending id order before the UPDATE: a bare
+    UPDATE ... WHERE current_hold_id = :id locks rows in whatever order it
+    scans them, and the load test caught that deadlocking against a hold
+    request taking the same seats in id order.
+    """
+    owned = list(
+        await session.scalars(
+            select(Seat.id)
+            .where(Seat.current_hold_id == hold_id)
+            .order_by(Seat.id)
+            .with_for_update()
+        )
+    )
+    if not owned:
+        return Freed([], 0)
     result = await session.execute(
         update(Seat)
-        .where(Seat.current_hold_id == hold_id)
+        .where(Seat.id.in_(owned), Seat.current_hold_id == hold_id)
         .values(
             status=SeatStatus.AVAILABLE,
             current_hold_id=None,

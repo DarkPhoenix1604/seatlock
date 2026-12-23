@@ -153,6 +153,7 @@ class HoldService:
         if existing is not None:
             if existing.expires_at > now:
                 raise HoldLimitError("You already hold seats for this show.", hold_id=existing.id)
+            await repo.lock_hold_and_requested_seats(session, existing.id, seat_ids)
             freed = await repo.release_hold_seats(session, existing.id)
             await repo.end_hold(session, existing, HoldStatus.EXPIRED, now)
             self._record_end(effects, existing, freed, "expired", now)

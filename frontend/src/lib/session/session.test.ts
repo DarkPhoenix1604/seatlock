@@ -200,3 +200,15 @@ describe("ensureUser", () => {
     expect(getSession().status).toBe("anonymous");
   });
 });
+
+describe("renewSession", () => {
+  it("swaps a token that still says admin for the role the database holds", async () => {
+    const { ensureUser, getSession, renewSession, sessionRole } = await load();
+    handler = async () => sessionBody("first", "admin");
+    await ensureUser();
+    handler = async () => sessionBody("second", "user");
+    await renewSession();
+    expect(sessionRole(getSession())).toBe("user");
+    expect(calls).toEqual(["/api/session/refresh", "/api/session/refresh"]);
+  });
+});

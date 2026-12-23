@@ -9,6 +9,7 @@ import { Eyebrow } from "@/components/ui/eyebrow";
 import { Heading } from "@/components/ui/heading";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { Show } from "@/lib/api/types";
+import { renewSession } from "@/lib/session/session";
 
 import { ShowBuilder } from "./show-builder";
 import { ShowList } from "./show-list";
@@ -27,10 +28,12 @@ function Console() {
   // Shows made here join the top of the list without refetching it.
   const [created, setCreated] = useState<Show[]>([]);
   // The token said admin and the database no longer does: the account was
-  // demoted after the token was issued. Its next refresh brings the token
-  // and the hint cookie into line.
+  // demoted after the token was issued. A fresh token brings the session and
+  // the hint cookie into line at once, so the Admin link goes too. If the
+  // renewal fails, the routine refresh does the same job later.
   const onForbidden = () => {
     toast("Admin access ended", { description: "This account is not an admin any more." });
+    renewSession().catch(() => undefined);
     router.replace("/");
   };
 

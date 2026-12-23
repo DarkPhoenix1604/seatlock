@@ -201,6 +201,16 @@ export async function ensureUser(): Promise<SessionUser | null> {
   return current.status === "authenticated" ? current.user : null;
 }
 
+/**
+ * Fetch a fresh token now, though this tab may hold one. For when the API
+ * refuses an admin route the token allowed: the account was demoted after
+ * the token was issued, and the new token, with the hint cookie set beside
+ * it, carries the role the database holds now.
+ */
+export async function renewSession(): Promise<void> {
+  await restore();
+}
+
 export function signedOutError(): ApiError {
   return new ApiError({ status: 401, code: "signed_out", title: "Sign in to continue." });
 }

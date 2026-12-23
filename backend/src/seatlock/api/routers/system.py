@@ -15,6 +15,7 @@ router = APIRouter(tags=["system"])
 
 class LiveOut(BaseModel):
     status: Literal["ok"]
+    release: str | None
 
 
 # A TypedDict rather than a model: "schema" is a reserved name on BaseModel.
@@ -28,10 +29,10 @@ class ReadyOut(TypedDict):
 
 
 @router.get("/health/live")
-async def live() -> LiveOut:
+async def live(container: ContainerDep) -> LiveOut:
     # Touches no dependency: host health checks and keep-warm pings hit this,
     # and must neither wake a suspended database nor fail because Redis blinked.
-    return LiveOut(status="ok")
+    return LiveOut(status="ok", release=container.settings.release)
 
 
 @router.get("/health/ready", responses={503: {"model": ReadyOut}})

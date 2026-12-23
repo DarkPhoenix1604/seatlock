@@ -34,7 +34,23 @@ async def test_live_touches_no_dependency(settings: Settings) -> None:
         AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
     ):
         response = await client.get("/health/live")
-    assert (response.status_code, response.json()) == (200, {"status": "ok"})
+    assert (response.status_code, response.json()) == (200, {"status": "ok", "release": None})
+
+
+async def test_live_names_the_release_the_host_deployed(
+    settings: Settings, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Render's variable, so the deploy pipeline can wait for its own commit.
+    monkeypatch.setenv("RENDER_GIT_COMMIT", "0b9aed2c0ffee")
+    deployed = Settings(**{**settings.model_dump(exclude={"release"}), "_env_file": None})
+    assert deployed.release == "0b9aed2c0ffee"
+    app = create_app(deployed)
+    async with (
+        app.router.lifespan_context(app),
+        AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client,
+    ):
+        response = await client.get("/health/live")
+    assert response.json() == {"status": "ok", "release": "0b9aed2c0ffee"}
 
 
 async def test_ready_reports_dependencies_and_schema(client: AsyncClient) -> None:

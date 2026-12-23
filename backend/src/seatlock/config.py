@@ -3,7 +3,7 @@
 from functools import lru_cache
 from typing import Annotated, Any, Literal, Self
 
-from pydantic import Field, SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, NoDecode, SettingsConfigDict
 from sqlalchemy.engine import make_url
 
@@ -78,6 +78,13 @@ class Settings(BaseSettings):
     idle_pause_seconds: float = Field(default=600, gt=0)
     reconcile_after_seconds: int = Field(default=600, gt=0)
     worker_metrics_port: int = 9100
+
+    # The commit this process runs, reported by /health/live so the deploy
+    # pipeline can tell its own release from the one it replaces. Render sets
+    # RENDER_GIT_COMMIT on every deploy; RELEASE serves anywhere else.
+    release: str | None = Field(
+        default=None, validation_alias=AliasChoices("release", "render_git_commit")
+    )
 
     ws_heartbeat_seconds: float = Field(default=25, gt=0)
     ws_max_connections_per_ip: int = Field(default=20, gt=0)

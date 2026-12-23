@@ -6,12 +6,13 @@ import { expect, type Browser, type BrowserContext, type Page } from "@playwrigh
 /** The API of the local stack (docker compose publishes it on port 8000). */
 export const API_URL = process.env.E2E_API_URL ?? "http://localhost:8000";
 
-type Call = { method?: string; body?: unknown; token?: string };
+type Call = { method?: string; body?: unknown; token?: string; idempotencyKey?: string };
 
 /** Calls the API directly, for setup and for checking what the server holds. */
-export async function api<T>(path: string, { method = "GET", body, token }: Call = {}): Promise<T> {
+export async function api<T>(path: string, { method = "GET", body, token, idempotencyKey }: Call = {}): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
   if (token) headers.Authorization = `Bearer ${token}`;
+  if (idempotencyKey) headers["Idempotency-Key"] = idempotencyKey;
   const response = await fetch(`${API_URL}${path}`, {
     method,
     headers,
@@ -48,7 +49,7 @@ export async function buyerPage(browser: Browser, baseURL: string): Promise<Page
 }
 
 export type Show = { id: number; slug: string; title: string; status: string; seats_total: number; seats_available: number };
-type Seat = { id: number; row_label: string; seat_number: number; status: string };
+export type Seat = { id: number; row_label: string; seat_number: number; status: string; tier: string };
 export type SeatRef = { id: number; name: string };
 
 /**
@@ -98,15 +99,22 @@ export async function holdSeat(page: Page, show: Show, seat: SeatRef): Promise<v
 
 /**
  * Waits for the page to come to rest: no requests in flight and no finite
- * animation running (looping ones, like skeleton shimmer, are left alone),
- * so a scan or a screenshot sees what a visitor sees once things settle.
+ * animation running, so a scan or a screenshot sees what a visitor sees once
+ * things settle. Looping animations (skeleton shimmer) are left alone, and
+ * so are transitions: a hold's countdown ring eases between its one-second
+ * ticks, so while a hold is on screen some transition is always running.
  */
 export async function settle(page: Page): Promise<void> {
   await page.waitForLoadState("networkidle");
   await page.waitForFunction(() =>
     document
       .getAnimations()
-      .every((animation) => animation.playState !== "running" || animation.effect?.getComputedTiming().iterations === Infinity),
+      .every(
+        (animation) =>
+          animation.playState !== "running" ||
+          animation instanceof CSSTransition ||
+          animation.effect?.getComputedTiming().iterations === Infinity,
+      ),
   );
 }
 

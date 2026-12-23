@@ -2,6 +2,8 @@ import "server-only";
 
 import { NextResponse, type NextRequest } from "next/server";
 
+import { HINT_COOKIE } from "./hint";
+
 /*
  * The backend-for-frontend half of auth. The API issues refresh tokens in
  * response bodies and never sets cookies (it is bearer-only and allows no
@@ -14,8 +16,6 @@ import { NextResponse, type NextRequest } from "next/server";
 const API_BASE_URL = (process.env.API_BASE_URL ?? "http://localhost:8000").replace(/\/+$/, "");
 
 export const REFRESH_COOKIE = "seatlock_refresh";
-/** Readable by page scripts and holds no secret: it only says a session may exist. */
-export const HINT_COOKIE = "seatlock_session";
 
 // The API's REFRESH_TOKEN_TTL_SECONDS default (14 days). A shorter API setting
 // is harmless: the refresh then fails earlier and the cookies are cleared.
@@ -97,7 +97,9 @@ export function startSession(request: NextRequest, pair: TokenPair): NextRespons
     path: "/api/session",
     maxAge: SESSION_MAX_AGE_SECONDS,
   });
-  response.cookies.set(HINT_COOKIE, "1", { secure, sameSite: "lax", path: "/", maxAge: SESSION_MAX_AGE_SECONDS });
+  // The hint names the role from this token, so it follows a promotion or a
+  // demotion at the next refresh. See hint.ts for why it may be readable.
+  response.cookies.set(HINT_COOKIE, role, { secure, sameSite: "lax", path: "/", maxAge: SESSION_MAX_AGE_SECONDS });
   return response;
 }
 

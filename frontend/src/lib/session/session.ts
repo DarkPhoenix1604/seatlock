@@ -6,6 +6,8 @@ import { ApiError, toApiError } from "@/lib/api/client";
 import type { Role } from "@/lib/api/types";
 import { whenAwake } from "@/lib/wake";
 
+import { HINT_COOKIE, roleFromHint } from "./hint";
+
 /*
  * The page half of auth. The access token lives in this module's memory and
  * nowhere else (not storage, not React state); the refresh token is an
@@ -24,19 +26,20 @@ export type Session =
   /** Server render and hydration: cookies not read yet. */
   | { status: "unknown"; user: null }
   | { status: "anonymous"; user: null }
-  /** The hint cookie says a session exists; no access token fetched yet. */
-  | { status: "remembered"; user: null }
+  /** The hint cookie says a session exists, and names its role; no access token fetched yet. */
+  | { status: "remembered"; user: null; roleHint: Role }
   | { status: "authenticated"; user: SessionUser };
 
 type SessionBody = { access_token: string; expires_in: number; user: SessionUser };
 
-const HINT = "seatlock_session=1";
+const HINT_PREFIX = `${HINT_COOKIE}=`;
 const LOCK_NAME = "seatlock-session";
 const CHANNEL_NAME = "seatlock-session";
 
 const UNKNOWN: Session = { status: "unknown", user: null };
 const ANONYMOUS: Session = { status: "anonymous", user: null };
-const REMEMBERED: Session = { status: "remembered", user: null };
+const REMEMBERED_USER: Session = { status: "remembered", user: null, roleHint: "user" };
+const REMEMBERED_ADMIN: Session = { status: "remembered", user: null, roleHint: "admin" };
 
 let accessToken: string | null = null;
 let session: Session | null = null;
@@ -52,9 +55,27 @@ function set(next: Session) {
   for (const listener of listeners) listener();
 }
 
+function fromHint(): Session {
+  const hint = document.cookie.split("; ").find((cookie) => cookie.startsWith(HINT_PREFIX));
+  const role = roleFromHint(hint?.slice(HINT_PREFIX.length));
+  if (role === null) return ANONYMOUS;
+  return role === "admin" ? REMEMBERED_ADMIN : REMEMBERED_USER;
+}
+
 export function getSession(): Session {
-  session ??= document.cookie.split("; ").includes(HINT) ? REMEMBERED : ANONYMOUS;
+  session ??= fromHint();
   return session;
+}
+
+/**
+ * The role to show UI for: the access token's once this tab holds one, the
+ * hint cookie's until then. For showing and hiding things only; the API
+ * checks the role itself on every admin call.
+ */
+export function sessionRole(current: Session): Role | null {
+  if (current.status === "authenticated") return current.user.role;
+  if (current.status === "remembered") return current.roleHint;
+  return null;
 }
 
 function getServerSession(): Session {
@@ -72,7 +93,7 @@ function openChannel(): BroadcastChannel | null {
       accessToken = null;
       set(ANONYMOUS);
     } else if (event.data === "signed-in" && accessToken === null) {
-      set(REMEMBERED);
+      set(fromHint());
     }
   };
   return channel;
@@ -167,6 +188,17 @@ function restore(): Promise<string | null> {
     }
   })();
   return restoring;
+}
+
+/**
+ * Who is signed in, fetching this tab's access token first if it has none:
+ * unlike the hint's, the token's role is the one the API issued. Null when
+ * signed out; throws if the API cannot be reached.
+ */
+export async function ensureUser(): Promise<SessionUser | null> {
+  if (accessToken === null && (await restore()) === null) return null;
+  const current = getSession();
+  return current.status === "authenticated" ? current.user : null;
 }
 
 export function signedOutError(): ApiError {

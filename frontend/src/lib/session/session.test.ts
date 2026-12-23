@@ -6,8 +6,8 @@ vi.mock("@/lib/wake", () => ({ whenAwake: async () => true }));
 
 type Handler = (path: string) => Promise<Response>;
 
-const sessionBody = (token: string) =>
-  new Response(JSON.stringify({ access_token: token, expires_in: 900, user: { id: 7, role: "user" } }), {
+const sessionBody = (token: string, role: "user" | "admin" = "user") =>
+  new Response(JSON.stringify({ access_token: token, expires_in: 900, user: { id: 7, role } }), {
     status: 200,
     headers: { "Content-Type": "application/json" },
   });
@@ -151,5 +151,52 @@ describe("withAuth", () => {
       }),
     ).rejects.toBe(conflict);
     expect(calls).toEqual(["/api/session/login"]);
+  });
+});
+
+describe("the hint cookie", () => {
+  it("remembers an admin session before any token is fetched", async () => {
+    vi.stubGlobal("document", { cookie: "theme=dark; seatlock_session=admin" });
+    const { getSession, sessionRole } = await load();
+    expect(getSession()).toEqual({ status: "remembered", user: null, roleHint: "admin" });
+    expect(sessionRole(getSession())).toBe("admin");
+    expect(calls).toEqual([]);
+  });
+
+  it("reads a hint from before roles were hinted as a plain user", async () => {
+    const { getSession, sessionRole } = await load();
+    expect(sessionRole(getSession())).toBe("user");
+  });
+
+  it("means signed out when it is missing", async () => {
+    vi.stubGlobal("document", { cookie: "theme=dark" });
+    const { getSession, sessionRole } = await load();
+    expect(getSession().status).toBe("anonymous");
+    expect(sessionRole(getSession())).toBeNull();
+  });
+
+  it("gives way to the role in the token", async () => {
+    vi.stubGlobal("document", { cookie: "seatlock_session=admin" });
+    const { ensureUser, getSession, sessionRole } = await load();
+    handler = async () => sessionBody("fresh", "user");
+    await ensureUser();
+    expect(sessionRole(getSession())).toBe("user");
+  });
+});
+
+describe("ensureUser", () => {
+  it("fetches a token once and returns its user", async () => {
+    const { ensureUser } = await load();
+    handler = async () => sessionBody("fresh", "admin");
+    expect(await ensureUser()).toEqual({ id: 7, role: "admin" });
+    expect(await ensureUser()).toEqual({ id: 7, role: "admin" });
+    expect(calls).toEqual(["/api/session/refresh"]);
+  });
+
+  it("returns null when the refresh is refused", async () => {
+    const { ensureUser, getSession } = await load();
+    handler = async () => problem(401);
+    expect(await ensureUser()).toBeNull();
+    expect(getSession().status).toBe("anonymous");
   });
 });

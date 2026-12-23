@@ -61,9 +61,10 @@ export function Defences() {
           >
             <span className="pt-1 font-mono text-meta text-muted">{String(i + 1).padStart(2, "0")}</span>
             <h3 className="text-title font-medium">{defence.title}.</h3>
-            <div className="col-start-2 flex flex-col gap-4 md:col-start-3">
+            <div className="col-start-2 flex min-w-0 flex-col gap-4 md:col-start-3">
               <p className="measure text-body text-muted">{defence.body}</p>
-              <code className="self-start rounded-sm bg-sunken px-2 py-1 font-mono text-meta text-fg ring-1 ring-inset ring-line">
+              {/* A long identifier breaks where it must on a 320px phone, rather than push the page sideways. */}
+              <code className="max-w-full self-start rounded-sm bg-sunken px-2 py-1 font-mono text-meta text-fg ring-1 ring-inset ring-line wrap-anywhere">
                 {defence.mechanism}
               </code>
             </div>

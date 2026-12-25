@@ -16,10 +16,11 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: No credentials in git
         run: ../scripts/check_secrets.sh
-      - uses: astral-sh/setup-uv@v6
+      # setup-uv publishes no major-version tag (since v8), so pin a release.
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock
@@ -38,8 +39,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -55,7 +56,7 @@ jobs:
   e2e:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Placeholders only: no Stripe keys, so the API runs its fake payment
       # client and checkout offers the test-mode payment path.
       - name: Start the stack
@@ -63,7 +64,7 @@ jobs:
           cp backend/.env.example backend/.env
           docker compose up --build --detach --wait
           docker compose run --rm api python -m seatlock.seed
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -85,7 +86,7 @@ jobs:
           API_BASE_URL: http://localhost:8000
       - name: Keep the report
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: playwright-report
           path: frontend/playwright-report

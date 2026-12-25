@@ -43,10 +43,11 @@ jobs:
       JWT_SECRET: unused-by-migrations-and-seed
       QR_SIGNING_SECRET: unused-by-migrations-and-seed
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
-      - uses: astral-sh/setup-uv@v6
+      # setup-uv publishes no major-version tag (since v8), so pin a release.
+      - uses: astral-sh/setup-uv@v10.4.2
         with:
           enable-cache: true
           cache-dependency-glob: backend/uv.lock

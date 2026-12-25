@@ -16,6 +16,8 @@ permissions: {}
 
 jobs:
   ping:
+    # Nothing to ping before the first deploy (see deploy.yml).
+    if: vars.DEPLOY_ENABLED == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: GET /health/ready

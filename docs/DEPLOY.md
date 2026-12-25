@@ -157,6 +157,10 @@ secrets of the `production` environment, which the deploy job uses):
 | `ADMIN_EMAIL`, `ADMIN_PASSWORD` | the admin account the seed creates |
 | `DEMO_USER_EMAIL`, `DEMO_USER_PASSWORD` | the public demo login (never an admin) |
 
+Then, under **Variables** on the same page, add the repository variable
+`DEPLOY_ENABLED` with the value `true`. Until it exists, **Deploy** and
+**Keepalive** are skipped rather than failing for want of these secrets.
+
 Passwords need at least 8 characters. The demo login is published in the
 README, so treat it as public: it is a plain user in a test-mode project, and
 the seed forces it back to a plain user on every run.
@@ -184,7 +188,7 @@ not count scrapes (or `/health/live`) as activity.
 
 ## First deploy
 
-1. With the secrets in place, push to `main` (an empty commit works:
+1. With the secrets and `DEPLOY_ENABLED` in place, push to `main` (an empty commit works:
    `git commit --allow-empty -m "Deploy"`), or re-run the latest CI run on
    `main`.
 2. CI passes, and **Deploy** runs:

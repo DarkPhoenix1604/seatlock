@@ -17,7 +17,12 @@ permissions:
 
 jobs:
   deploy:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push'
+    # DEPLOY_ENABLED is a repository variable, set once the accounts and
+    # secrets exist (docs/DEPLOY.md). Until then the job is skipped, not failed.
+    if: >-
+      vars.DEPLOY_ENABLED == 'true'
+      && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'push'
     runs-on: ubuntu-latest
     environment: production
     # One deploy at a time, in order; a newer commit waits rather than racing

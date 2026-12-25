@@ -10,13 +10,16 @@ x-app: &app
 
 services:
   postgres:
-    image: postgres:16
+    # Same major version as production on Neon.
+    image: postgres:18
     environment:
       POSTGRES_USER: seatlock
       POSTGRES_PASSWORD: seatlock
       POSTGRES_DB: seatlock
     ports: ["127.0.0.1:${POSTGRES_PORT:-5440}:5432"]
-    volumes: ["pgdata:/var/lib/postgresql/data"]
+    # From 18 the image keeps its data under /var/lib/postgresql/18 and refuses
+    # a volume mounted at the old /var/lib/postgresql/data.
+    volumes: ["pgdata:/var/lib/postgresql"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U seatlock -d seatlock"]
       interval: 2s

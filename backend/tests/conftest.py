@@ -50,7 +50,7 @@ _use_current_docker_context()
 @pytest.fixture(scope="session")
 def postgres_url() -> Iterator[str]:
     # max_connections raised: the concurrency tests open a connection per racer.
-    postgres = PostgresContainer("postgres:16", driver="asyncpg").with_command(
+    postgres = PostgresContainer("postgres:18", driver="asyncpg").with_command(
         "postgres -c max_connections=300"
     )
     with postgres:

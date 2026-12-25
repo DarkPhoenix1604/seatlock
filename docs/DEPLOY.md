@@ -6,7 +6,7 @@ This runbook puts SeatLock online on free tiers, with no credit card:
 |---|---|---|
 | Web app | Vercel Hobby | static files from Vercel's CDN; functions in Singapore (`sin1`) |
 | API (one Docker web service) | Render Free | Singapore |
-| Postgres 16 | Neon Free | AWS Asia Pacific (Singapore), `aws-ap-southeast-1` |
+| Postgres 18 | Neon Free | AWS Asia Pacific (Singapore), `aws-ap-southeast-1` |
 | Redis | Upstash Free | AWS Asia Pacific (Mumbai), `ap-south-1` |
 | Metrics, dashboard, alert | Grafana Cloud Free | the closest available |
 | CI, migrations, deploys | GitHub Actions | |
@@ -19,7 +19,7 @@ money can move.
 | | Local (Docker Compose) | Deployed |
 |---|---|---|
 | Redis | Redis 7 container | Upstash, a managed Redis-compatible service over TLS (`rediss://`). The app uses only GET, SET, DEL, EXPIRE, EVAL, PUBLISH and SUBSCRIBE, which Upstash supports. |
-| Postgres | Postgres 16 container | Neon. Choose Postgres 16 when creating the project; if Neon ever stops offering 16, pick the closest version and note it here, since local runs on 16. Neon suspends its compute after 5 idle minutes, so the first query after a quiet spell takes a moment longer. |
+| Postgres | Postgres 18 container | Neon, Postgres 18. Local, CI and the tests run 18 too, so keep the versions in step: a new Neon project must be created on 18, and moving to a newer major means changing `docker-compose.yml` and `backend/tests/conftest.py` with it. Neon suspends its compute after 5 idle minutes, so the first query after a quiet spell takes a moment longer. |
 | Sweeper | a separate `worker` container (`SWEEPER_MODE=external`) | inside the API process (`SWEEPER_MODE=inprocess`): Render's free plan has no background workers. It pauses after `IDLE_PAUSE_SECONDS` without real traffic so Neon can suspend. |
 | Migrations | the `migrate` container | GitHub Actions, before each deploy: Render's free plan has no pre-deploy command. |
 | Seed data | run by hand | GitHub Actions, on every deploy when `PROD_SEED_ENABLED` is `true` |
@@ -41,12 +41,17 @@ set, both Deploy and Keepalive are skipped.
 
 ### 2. Neon (Postgres)
 
-1. Create a project: region **AWS Asia Pacific (Singapore)**, Postgres **16**.
+1. Create a project: region **AWS Asia Pacific (Singapore)**, Postgres **18**.
 2. In the connection details, turn **connection pooling off** and copy the
    connection string. The host must not contain `-pooler`. The API uses
    prepared statements, which a transaction pooler breaks, so it connects
    directly. (`DB_TRANSACTION_POOLER=true` exists for a pooled URL, but the
    direct one is what this setup uses.)
+
+   The repository is linked to its Neon project (`neon.ts`, and `.neon`,
+   which is gitignored). `neon env pull` writes both URLs to a gitignored
+   `.env.local` at the repository root: `DATABASE_URL_UNPOOLED` is the
+   direct one; its `DATABASE_URL` is pooled, so don't use that one here.
 3. That one URL goes in two places: Render's `DATABASE_URL` and GitHub's
    `MIGRATIONS_DATABASE_URL`. Keep `?sslmode=require` (and
    `channel_binding=require` if Neon adds it); the app converts them for

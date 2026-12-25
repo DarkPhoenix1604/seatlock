@@ -26,7 +26,7 @@ hall.
 | | |
 |---|---|
 | Backend | Python 3.12, FastAPI, Pydantic v2, SQLAlchemy 2 (async, asyncpg), Alembic |
-| Data | Postgres 16 (the source of truth), Redis 7 (cache, rate limits, pub/sub) |
+| Data | Postgres 18 (the source of truth), Redis 7 (cache, rate limits, pub/sub) |
 | Payments | Stripe PaymentIntents and webhooks, test mode only, behind an interface with a fake |
 | Frontend | Next.js (App Router), TypeScript, Tailwind CSS v4 |
 | Quality | pytest on real Postgres and Redis (testcontainers), Playwright and axe, mypy --strict, ruff, a services coverage gate |
@@ -51,7 +51,7 @@ flowchart LR
         web["Next.js app<br/>pages + session routes (BFF)"]
         api["FastAPI API<br/>REST + WebSocket"]
         worker["Worker<br/>sweeper + reconciler"]
-        pg[("Postgres 16<br/>source of truth")]
+        pg[("Postgres 18<br/>source of truth")]
         redis[("Redis 7<br/>cache, limits, pub/sub")]
     end
     stripe["Stripe (test mode)"]

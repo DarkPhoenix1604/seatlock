@@ -36,8 +36,8 @@ Each step needs a value from the one before it.
 
 Push the repository to GitHub. CI (`.github/workflows/ci.yml`) runs on every
 push. `deploy.yml` runs after CI passes on `main`, and `keepalive.yml` once a
-week. Nothing deploys until the secrets in step 7 exist; until then the deploy
-job fails at its first step that needs one.
+week. Nothing deploys until step 7: until the `DEPLOY_ENABLED` variable is
+set, both Deploy and Keepalive are skipped.
 
 ### 2. Neon (Postgres)
 

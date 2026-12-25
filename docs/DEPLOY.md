@@ -42,7 +42,12 @@ set, both Deploy and Keepalive are skipped.
 ### 2. Neon (Postgres)
 
 1. Create a project: region **AWS Asia Pacific (Singapore)**, Postgres **18**.
-2. In the connection details, turn **connection pooling off** and copy the
+2. Cap the compute at 0.25 CU: **Branches > production > Computes > Edit**,
+   autoscaling from 0.25 to 0.25 CU. New projects autoscale up to 2 CU, which
+   spends the free plan's 100 CU-hours up to eight times faster under load and
+   gets the compute suspended for the rest of the month. 0.25 CU still allows
+   112 connections, far above the API's pool of 5.
+3. In the connection details, turn **connection pooling off** and copy the
    connection string. The host must not contain `-pooler`. The API uses
    prepared statements, which a transaction pooler breaks, so it connects
    directly. (`DB_TRANSACTION_POOLER=true` exists for a pooled URL, but the
@@ -52,7 +57,7 @@ set, both Deploy and Keepalive are skipped.
    which is gitignored). `neon env pull` writes both URLs to a gitignored
    `.env.local` at the repository root: `DATABASE_URL_UNPOOLED` is the
    direct one; its `DATABASE_URL` is pooled, so don't use that one here.
-3. That one URL goes in two places: Render's `DATABASE_URL` and GitHub's
+4. That one URL goes in two places: Render's `DATABASE_URL` and GitHub's
    `MIGRATIONS_DATABASE_URL`. Keep `?sslmode=require` (and
    `channel_binding=require` if Neon adds it); the app converts them for
    asyncpg.
@@ -317,7 +322,7 @@ check again before relying on one.
 | Service | Limit | Source |
 |---|---|---|
 | Render | 750 free instance hours per workspace per month; when they run out, free web services are suspended until the next month. A free web service spins down after 15 minutes without inbound traffic and takes about a minute to spin up. One instance only; Render may restart it at any time. Pre-deploy commands are for paid services only. | [render.com/docs/free](https://render.com/docs/free), [render.com/docs/deploys](https://render.com/docs/deploys) |
-| Neon | 100 CU-hours of compute per project per month (at the default 0.25 CU, about 400 active hours); then the compute is suspended until the next billing period. Scale to zero after 5 idle minutes, always on. 1 GB of storage per project, 5 GB of network transfer per project per month, restores up to 6 hours back (1 GB of changes). | [neon.com/docs/introduction/plans](https://neon.com/docs/introduction/plans), [neon.com/pricing](https://neon.com/pricing) |
+| Neon | 100 CU-hours of compute per project per month (at the 0.25 CU cap from the Neon setup, about 400 active hours); then the compute is suspended until the next billing period. Scale to zero after 5 idle minutes, always on. 1 GB of storage per project, 5 GB of network transfer per project per month, restores up to 6 hours back (1 GB of changes). | [neon.com/docs/introduction/plans](https://neon.com/docs/introduction/plans), [neon.com/pricing](https://neon.com/pricing) |
 | Upstash Redis | One free database: 256 MB of data, 500K commands a month (commands beyond that return errors), 10 GB of bandwidth a month, 10,000 commands a second. Deleted after about 30 days without requests, after warning emails at 15 and 22 days. | [upstash.com/pricing/redis](https://upstash.com/pricing/redis), [upstash.com/docs/redis/help/faq](https://upstash.com/docs/redis/help/faq) |
 | Vercel Hobby | One functions region (new projects default to `iad1`). Functions run at most 300 s; 4 active CPU-hours, 360 GB-hours of memory and 1,000,000 function invocations a month. Past a limit, the feature pauses until 30 days have passed; Hobby cannot buy more. | [vercel.com/docs/plans/hobby](https://vercel.com/docs/plans/hobby), [vercel.com/docs/limits](https://vercel.com/docs/limits), [function regions](https://vercel.com/docs/functions/configuring-functions/region) |
 | Grafana Cloud | 10,000 active metric series, 14 days of retention. | [grafana.com/pricing](https://grafana.com/pricing/) |

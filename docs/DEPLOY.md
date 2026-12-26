@@ -88,8 +88,9 @@ slower, and `/health/ready` reports `degraded`.
 
 ### 5. Render (the API)
 
-1. **New > Blueprint**, connect the repository; Render reads `render.yaml`
-   and proposes one free web service, `seatlock-api`, in Singapore.
+1. **New > Blueprint**, connect the repository, name the Blueprint and pick
+   branch `main`; Render reads `render.yaml` and proposes one free web
+   service, `seatlock-api`, in Singapore.
 2. Fill in the values marked `sync: false`:
 
    | Variable | Value |
@@ -98,7 +99,7 @@ slower, and `/health/ready` reports `degraded`.
    | `REDIS_URL` | Upstash's `rediss://` URL (step 3) |
    | `STRIPE_SECRET_KEY` | `sk_test_...`, or empty |
    | `STRIPE_WEBHOOK_SECRET` | empty for now (below), or empty if you have no Stripe |
-   | `CORS_ORIGINS` | empty for now; set in step 6 |
+   | `CORS_ORIGINS` | the Vercel origin you expect, e.g. `https://seatlock.vercel.app`; corrected in step 6 if Vercel gives another |
 
    Render generates `JWT_SECRET`, `QR_SIGNING_SECRET` and `METRICS_TOKEN`
    (random 256-bit values). The rest have fixed values in `render.yaml`:
@@ -109,15 +110,23 @@ slower, and `/health/ready` reports `degraded`.
    `IDLE_PAUSE_SECONDS=600`, `HOLD_TTL_SECONDS=300`. Render sets
    `RENDER_GIT_COMMIT` itself; `/health/live` reports it as `release`.
 
-   The production profile refuses to start while `CORS_ORIGINS` is empty,
-   so the first deploy fails until step 6. That is expected.
+   Render takes these values only while it creates the service; change them
+   later under the service's **Environment**. The production profile refuses
+   to start with `CORS_ORIGINS` empty, which is why it gets a value now.
+
+   **Deploy Blueprint** starts the first deploy at once, before any migration
+   has run: the API comes up, `/health/ready` answers 503 and the log shows
+   `sweep failed` every 30 seconds, until the first run of `deploy.yml`
+   (step 7) migrates Neon and redeploys. That is expected.
 3. Note the service URL (`https://seatlock-api.onrender.com`, or with a
    suffix if the name is taken). This is `PROD_API_URL`.
 4. **Settings > Deploy Hook**: copy the URL. This is
    `RENDER_DEPLOY_HOOK_URL`. Anyone holding it can trigger a deploy, so it is
    a secret.
 5. Auto-deploy is off (`autoDeployTrigger: "off"`): every deploy goes through
-   `deploy.yml`, after CI and migrations.
+   `deploy.yml`, after CI and migrations. Also open the Blueprint's
+   **Settings** and set **Auto Sync** to **No**: otherwise a push that changes
+   `render.yaml` makes Render redeploy on its own, before CI and migrations.
 6. **Stripe webhook**: in your Stripe sandbox, open **Workbench > Webhooks**
    and click **Create an event destination**:
    1. **Your account**, payload format **Snapshot**, not the default Thin:

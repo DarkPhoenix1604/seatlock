@@ -74,9 +74,12 @@ slower, and `/health/ready` reports `degraded`.
 
 ### 4. Stripe (test mode)
 
-1. In the Stripe dashboard, stay in **test mode**. Copy the secret key
-   (`sk_test_...`, for Render) and the publishable key (`pk_test_...`, for
-   Vercel). The secret key never goes to the frontend.
+1. In the Stripe dashboard, work in a **sandbox** (Stripe's replacement for
+   test mode; every new account starts with one), never live mode. Under
+   **Developers > API keys**, copy the secret key (`sk_test_...`, for Render)
+   and the publishable key (`pk_test_...`, for Vercel). The secret key never
+   goes to the frontend, and the API refuses to start with anything but an
+   `sk_test_` key.
 2. The webhook endpoint needs the API's URL, so you create it in step 5.
 3. Stripe accounts in India are invite-only for new signups. Without Stripe
    access, leave both Stripe variables empty: the demo still runs, buyers can
@@ -115,12 +118,20 @@ slower, and `/health/ready` reports `degraded`.
    a secret.
 5. Auto-deploy is off (`autoDeployTrigger: "off"`): every deploy goes through
    `deploy.yml`, after CI and migrations.
-6. **Stripe webhook**: in Stripe (test mode), **Developers > Webhooks > Add
-   endpoint**, URL `https://<api>/webhooks/stripe`, events
-   `payment_intent.succeeded`, `payment_intent.payment_failed`,
-   `payment_intent.canceled` and `charge.refunded`. Copy its signing secret
-   (`whsec_...`) into Render's `STRIPE_WEBHOOK_SECRET`, and nowhere else.
-   (The `whsec_` that `stripe listen` prints is for local development only.)
+6. **Stripe webhook**: in your Stripe sandbox, open **Workbench > Webhooks**
+   and click **Create an event destination**:
+   1. **Your account**, payload format **Snapshot**, not the default Thin:
+      the API reads the full object inside each event, which thin events
+      leave out. API version: the newest offered (the backend's Stripe
+      library pins `2026-12-16.endive`).
+   2. Events: `payment_intent.succeeded`, `payment_intent.payment_failed`,
+      `payment_intent.canceled` and `charge.refunded`.
+   3. Destination type **Webhook endpoint**, URL
+      `https://<api>/webhooks/stripe`.
+   4. On the destination's page, **Reveal secret** and copy the signing secret
+      (`whsec_...`) into Render's `STRIPE_WEBHOOK_SECRET`, and nowhere else.
+      (The `whsec_` that `stripe listen` prints is for local development
+      only.)
 
 `ADMIN_EMAIL`, `ADMIN_PASSWORD`, `DEMO_USER_EMAIL` and `DEMO_USER_PASSWORD`
 are not set on Render: the API never reads them. Only the seed does, and it

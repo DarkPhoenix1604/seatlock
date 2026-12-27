@@ -3,7 +3,10 @@
 The frontend checked against the design brief: the principles, the
 anti-bland checklist and the empty, loading and error states. The
 screenshots below were taken by `frontend/e2e/screenshots.spec.ts` on a
-freshly seeded local stack, so anyone can retake them (see the end).
+freshly seeded local stack, so anyone can retake them (see the end). The
+same pages from the live demo, which the README shows, are in
+`screenshots/live/`; there checkout carries Stripe's real card form instead
+of the local payment simulator.
 
 ## Screenshots
 

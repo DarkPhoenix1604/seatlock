@@ -9,7 +9,14 @@ runs on free tiers (Vercel, Render, Neon, Upstash), set up by the runbook in
 idle can take about a minute; the site shows a "waking up" state while it
 does.
 
-![The show page with a live hold: seat map, countdown and the held seats](docs/screenshots/show-hold-1440-dark.png)
+![The show page with a live hold: seat map, countdown and the held seats](docs/screenshots/live/show-hold-1440-dark.png)
+
+| Landing | Checkout (Stripe test mode) | Tickets |
+|---|---|---|
+| ![The landing page: "Seats, sold once."](docs/screenshots/live/landing-1440-dark.png) | ![Checkout with Stripe's card form beside the held seats and their countdown](docs/screenshots/live/checkout-1440-dark.png) | ![The booking page: signed QR tickets](docs/screenshots/live/success-1440-dark.png) |
+
+Taken from the live demo. Every page at 375 and 1440px, in both themes, is
+in [docs/screenshots/live/](docs/screenshots/live/).
 
 ## What it is
 

@@ -197,18 +197,24 @@ the seed forces it back to a plain user on every run.
 
 ### 8. Grafana Cloud (metrics)
 
-1. Create a free stack.
-2. **Connections > Add new connection > Metrics Endpoint**: scrape URL
-   `https://<api>/metrics`, interval 60 s, authentication **Bearer** with
-   Render's `METRICS_TOKEN`.
+1. Create a free stack, in the region closest to Singapore that is offered.
+2. **Connections > Add new connection > Metrics Endpoint**: a scrape job with
+   URL `https://<api>/metrics`, interval 1 minute, authentication **Bearer**
+   with Render's `METRICS_TOKEN` (the token alone, without `Bearer `). Test
+   the connection, then save. Grafana refuses a URL that answers without
+   credentials; this one answers 401.
 3. **Dashboards > New > Import**: upload
-   `infra/grafana/dashboards/seatlock.json` and pick the stack's Prometheus
-   data source when asked.
+   `infra/grafana/dashboards/seatlock.json`. It asks for no data source: the
+   panels follow the dashboard's **Data source** picker, which starts on the
+   stack's Prometheus (`grafanacloud-<stack>-prom`).
 4. Import the alert rule (payment failure rate above 5% for 5 minutes) from
-   `infra/prometheus/alerts.yml`: **Alerting > Alert rules > Import**, or
-   `mimirtool rules load infra/prometheus/alerts.yml` with the stack's
-   Prometheus URL, instance id and an access-policy token. Set a contact
-   point (email is fine) so it can reach you.
+   `infra/prometheus/alerts.yml`: **Alerting > Alert rules > Import to
+   Grafana-managed rules**, import source **Prometheus YAML file**, data
+   source the stack's Prometheus. (Or `mimirtool rules load` with the
+   stack's Prometheus URL, instance id and an access-policy token; rules
+   loaded that way are provisioned and not editable in the UI.) Put your
+   address on the default email contact point (**Alerting > Contact
+   points**) so the alert can reach you.
 
 A 60-second scrape keeps the API warm: Render never sees 15 idle minutes,
 so visitors skip the cold start. It costs about 730 of the workspace's 750

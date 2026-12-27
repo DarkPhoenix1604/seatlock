@@ -1,5 +1,6 @@
 # Prometheus rule format: loaded by the local Prometheus, and importable
-# unchanged into Grafana Cloud (Alerting > Alert rules > Import, or
+# unchanged into Grafana Cloud (Alerting > Alert rules > Import to
+# Grafana-managed rules > Prometheus YAML file, or
 # `mimirtool rules load infra/prometheus/alerts.yml`).
 groups:
   - name: seatlock

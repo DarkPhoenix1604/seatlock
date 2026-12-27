@@ -222,6 +222,23 @@ free hours a month, so this must be the workspace's only free web service.
 It does not wake Neon: `/metrics` touches no database, and the sweeper does
 not count scrapes (or `/health/live`) as activity.
 
+### 9. cron-job.org (a second keepalive)
+
+The weekly GitHub keepalive stops if GitHub disables scheduled workflows (see
+"The keepalive stopped" below). A job on [cron-job.org](https://cron-job.org),
+free, keeps Upstash alive independently of the repository.
+
+1. **Create cronjob**: URL `https://<api>/health/ready`, once a week at a
+   different hour from `keepalive.yml` (for example Mondays, 01:01 UTC), so
+   one failing never takes the other with it.
+2. Turn on the notification for failed executions: `/health/ready` answers
+   503 when Redis or the database is unreachable, so the email doubles as a
+   health alert.
+3. Save, then run it once; it should return 200 with `"status":"ok"`.
+
+Never more often than about hourly: each call wakes Neon, and frequent ones
+would keep its compute awake.
+
 ## First deploy
 
 1. With the secrets and `DEPLOY_ENABLED` in place, push to `main` (an empty commit works:
@@ -330,7 +347,8 @@ trigger a deploy (or push).
 - **The keepalive stopped**: GitHub disables scheduled workflows in a public
   repository after 60 days without activity, and then Upstash's 30-day clock
   runs out. Open **Actions > Keepalive**, choose **Enable workflow**, then
-  **Run workflow** once.
+  **Run workflow** once. The cron-job.org job (step 9) keeps Upstash alive
+  meanwhile.
 
 ### Logs and health
 

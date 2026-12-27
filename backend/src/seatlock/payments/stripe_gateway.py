@@ -15,13 +15,16 @@ _FINAL_STATES = frozenset({"succeeded", "canceled"})
 
 def _info(intent: stripe.PaymentIntent) -> PaymentIntentInfo:
     error = intent.last_payment_error
+    # Typed as a dict, but at runtime a StripeObject, which current
+    # stripe-python makes neither iterable nor a mapping: dict() raises.
+    metadata = cast(Any, intent.metadata)
     return PaymentIntentInfo(
         id=intent.id,
         client_secret=intent.client_secret,
         amount=intent.amount,
         currency=intent.currency,
         status=intent.status,
-        metadata=cast(dict[str, str], dict(cast(Any, intent.metadata) or {})),
+        metadata=cast(dict[str, str], metadata.to_dict() if metadata is not None else {}),
         last_payment_error=error.message if error is not None else None,
     )
 

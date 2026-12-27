@@ -42,6 +42,17 @@ class Order(Base):
             postgresql_where=text("status = 'created'"),
         ),
         Index("ix_orders_user_id_created_at_id", "user_id", "created_at", "id"),
+        # The reconciler's other scan: ended orders whose PaymentIntent might
+        # still have taken money. Rows leave it once Stripe confirms the intent
+        # is canceled, so it stays small.
+        Index(
+            "ix_orders_intent_unconfirmed",
+            "updated_at",
+            postgresql_where=text(
+                "status IN ('failed', 'cancelled') AND intent_closed_at IS NULL"
+                " AND stripe_payment_intent_id IS NOT NULL"
+            ),
+        ),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
@@ -63,6 +74,9 @@ class Order(Base):
     created_at: Mapped[datetime]
     updated_at: Mapped[datetime]
     cancelled_at: Mapped[datetime | None]
+    # When Stripe confirmed this failed or cancelled order's PaymentIntent is
+    # canceled, so it can never take money. Until then the reconciler checks.
+    intent_closed_at: Mapped[datetime | None]
 
 
 class Ticket(Base):

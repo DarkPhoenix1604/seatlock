@@ -681,6 +681,73 @@ async def test_reconciler_retries_failed_refund_requests(
     assert (await order_row(container, order["id"])).stripe_refund_id is not None
 
 
+async def test_reconciler_refunds_a_payment_whose_hold_expired_first(
+    client: AsyncClient,
+    container: Container,
+    gateway: FakeGateway,
+    clock: FrozenClock,
+    show: dict[str, Any],
+    seats: list[int],
+) -> None:
+    # The buyer pays, the webhook is lost, and the 5-minute hold expires long
+    # before the 10-minute stale scan: the sweeper fails the order, and its
+    # cancel does nothing to an intent already paid.
+    user = await new_user(client)
+    order = await checkout(client, gateway, user, show["id"], seats[:1])
+    gateway.set_status(order["intent_id"], "succeeded")
+    clock.advance(timedelta(seconds=container.settings.hold_ttl_seconds + 1))
+    await container.sweeper.sweep_once()
+    assert (await order_row(container, order["id"])).status == OrderStatus.FAILED
+    assert gateway.intents[order["intent_id"]].status == "succeeded"
+
+    clock.advance(timedelta(seconds=container.settings.reconcile_after_seconds + 1))
+    result = await container.sweeper.reconcile_once()
+
+    assert result.late_payments_refunded >= 1
+    row = await order_row(container, order["id"])
+    assert row.status == OrderStatus.REFUND_PENDING
+    assert row.stripe_refund_id is not None
+    assert gateway.refund_calls.count(order["intent_id"]) == 1
+    async with container.sessions() as session:
+        tickets = await session.scalar(
+            select(func.count()).select_from(Ticket).where(Ticket.order_id == order["id"])
+        )
+    assert tickets == 0
+
+    await container.sweeper.reconcile_once()
+    assert gateway.refund_calls.count(order["intent_id"]) == 1
+
+
+async def test_reconciler_cancels_an_ended_orders_open_intent_then_stops_checking(
+    client: AsyncClient,
+    container: Container,
+    gateway: FakeGateway,
+    clock: FrozenClock,
+    show: dict[str, Any],
+    seats: list[int],
+) -> None:
+    user = await new_user(client)
+    order = await checkout(client, gateway, user, show["id"], seats[:1])
+    clock.advance(timedelta(seconds=container.settings.hold_ttl_seconds + 1))
+    gateway.fail_next = 1  # the sweeper's cancel fails: the intent stays payable
+    await container.sweeper.sweep_once()
+    assert gateway.intents[order["intent_id"]].status == "requires_payment_method"
+
+    clock.advance(timedelta(seconds=container.settings.reconcile_after_seconds + 1))
+    await container.sweeper.reconcile_once()
+    assert gateway.intents[order["intent_id"]].status == "canceled"
+    assert (await order_row(container, order["id"])).intent_closed_at is None
+
+    second = await container.sweeper.reconcile_once()
+    assert second.intents_closed >= 1
+    assert (await order_row(container, order["id"])).intent_closed_at is not None
+
+    cancels = gateway.cancel_calls.count(order["intent_id"])
+    await container.sweeper.reconcile_once()
+    assert gateway.cancel_calls.count(order["intent_id"]) == cancels
+    assert (await order_row(container, order["id"])).status == OrderStatus.FAILED
+
+
 async def test_admin_cancel_show_refunds_cancels_and_releases(
     client: AsyncClient,
     container: Container,

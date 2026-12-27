@@ -148,7 +148,8 @@ test that tries to break it.
    the order moves to `refund_pending` and the payment is refunded, exactly
    once. Orders only ever move forward (`paid` never becomes `failed`), so
    out-of-order webhooks cannot undo a sale. A reconciler asks Stripe about
-   orders whose webhook never came.
+   orders whose webhook never came, including orders that already failed
+   when their hold expired: a payment found there is refunded too.
 
 ## How to run it
 

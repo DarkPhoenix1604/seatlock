@@ -122,6 +122,25 @@ async def stale_unpaid_orders(session: AsyncSession, before: datetime, limit: in
     return list(result.scalars())
 
 
+async def ended_orders_to_confirm(
+    session: AsyncSession, before: datetime, limit: int
+) -> list[Order]:
+    """Failed or cancelled orders whose PaymentIntent Stripe has not yet
+    confirmed canceled: the buyer may have paid without a webhook arriving."""
+    result = await session.execute(
+        select(Order)
+        .where(
+            Order.status.in_([OrderStatus.FAILED, OrderStatus.CANCELLED]),
+            Order.intent_closed_at.is_(None),
+            Order.stripe_payment_intent_id.is_not(None),
+            Order.updated_at <= before,
+        )
+        .order_by(Order.id)
+        .limit(limit)
+    )
+    return list(result.scalars())
+
+
 async def refunds_to_retry(session: AsyncSession, before: datetime, limit: int) -> list[Order]:
     result = await session.execute(
         select(Order)

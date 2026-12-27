@@ -13,7 +13,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from seatlock.config import Settings
@@ -22,7 +22,7 @@ from seatlock.core.clock import Clock
 from seatlock.core.metrics import HOLDS_EXPIRED, SWEEPER_RUNS
 from seatlock.db import SessionFactory
 from seatlock.models import Hold, HoldStatus, Order, OrderStatus
-from seatlock.payments import PaymentGateway, PaymentGatewayError
+from seatlock.payments import PaymentGateway, PaymentGatewayError, PaymentIntentInfo
 from seatlock.repositories import holds as repo
 from seatlock.repositories import orders as order_repo
 from seatlock.services.effects import EffectRunner, Effects, RefundRequest
@@ -48,6 +48,8 @@ class ReconcileResult:
     orders_checked: int = 0
     orders_settled: int = 0
     refunds_retried: int = 0
+    late_payments_refunded: int = 0
+    intents_closed: int = 0
 
 
 # What a PaymentIntent's status means for its order, in webhook terms.
@@ -55,6 +57,18 @@ _STATUS_TO_EVENT = {
     "succeeded": "payment_intent.succeeded",
     "canceled": "payment_intent.canceled",
 }
+
+_ENDED = frozenset({OrderStatus.FAILED, OrderStatus.CANCELLED})
+
+
+def _intent_object(intent: PaymentIntentInfo) -> dict[str, object]:
+    """The fields of a webhook's PaymentIntent that settlement reads."""
+    return {
+        "id": intent.id,
+        "amount": intent.amount,
+        "currency": intent.currency,
+        "metadata": intent.metadata,
+    }
 
 
 class Sweeper:
@@ -201,6 +215,7 @@ class Sweeper:
         result = ReconcileResult()
         async with self._sessions() as session:
             stale = await order_repo.stale_unpaid_orders(session, before, limit=50)
+            ended = await order_repo.ended_orders_to_confirm(session, before, limit=50)
             refunds = await order_repo.refunds_to_retry(session, before, limit=50)
 
         for order in stale:
@@ -219,20 +234,12 @@ class Sweeper:
                 locked = await order_repo.lock_order(session, order.id)
                 if locked is None or locked.status != OrderStatus.CREATED:
                     continue
-                await self._webhooks.apply(
-                    session,
-                    event_type,
-                    {
-                        "id": intent.id,
-                        "amount": intent.amount,
-                        "currency": intent.currency,
-                        "metadata": intent.metadata,
-                    },
-                    now,
-                    fx,
-                )
+                await self._webhooks.apply(session, event_type, _intent_object(intent), now, fx)
             await self._effects.run(fx)
             result.orders_settled += 1
+
+        for order in ended:
+            await self._confirm_intent_closed(order, now, result)
 
         for order in refunds:
             assert order.stripe_payment_intent_id is not None  # noqa: S101 - query filters
@@ -242,6 +249,49 @@ class Sweeper:
             ):
                 result.refunds_retried += 1
         return result
+
+    async def _confirm_intent_closed(
+        self, order: Order, now: datetime, result: ReconcileResult
+    ) -> None:
+        """An ended order's PaymentIntent must end too, with no money kept.
+
+        Expiry and cancellation cancel the intent, but that cancel does nothing
+        to an intent already paid, can lose a race with the buyer paying, and
+        can fail outright. Holds outlive the webhook-loss window above, so a
+        paid order whose webhook was lost is usually failed before the stale
+        scan sees it. Stripe is asked again until the intent is canceled; a
+        payment found here takes the webhook's late-payment path: a refund.
+        """
+        intent_id = order.stripe_payment_intent_id
+        assert intent_id is not None  # noqa: S101 - query filters
+        try:
+            intent = await self._gateway.retrieve_payment_intent(intent_id)
+        except PaymentGatewayError:
+            logger.warning("reconcile: stripe unavailable", extra={"order_id": order.id})
+            return
+        if intent.status == "canceled":
+            async with self._sessions.begin() as session:
+                await session.execute(
+                    update(Order)
+                    .where(Order.id == order.id, Order.intent_closed_at.is_(None))
+                    .values(intent_closed_at=now)
+                )
+            result.intents_closed += 1
+            return
+        if intent.status != "succeeded":
+            # Still payable: cancel it, and the next pass confirms it ended.
+            await self._effects.run(Effects(cancel_intents=[intent_id]))
+            return
+        fx = Effects()
+        async with self._sessions.begin() as session:
+            locked = await order_repo.lock_order(session, order.id)
+            if locked is None or locked.status not in _ENDED:
+                return
+            await self._webhooks.apply(
+                session, "payment_intent.succeeded", _intent_object(intent), now, fx
+            )
+        await self._effects.run(fx)
+        result.late_payments_refunded += 1
 
 
 def _merge_by_show(events: list[SeatEvent]) -> list[SeatEvent]:

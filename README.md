@@ -1,8 +1,10 @@
 # SeatLock
 
-**Live demo:** not deployed yet. It runs on free tiers (Vercel, Render, Neon,
-Upstash), set up by the runbook in [docs/DEPLOY.md](docs/DEPLOY.md); the link
-and the demo login go here once it is live.
+**Live demo:** [seatlock-jet.vercel.app](https://seatlock-jet.vercel.app).
+Sign in as `demo@example.com` / `cinema-curtain-9077`, or register, and pay
+with Stripe's test card `4242 4242 4242 4242` (any future date, any CVC). It
+runs on free tiers (Vercel, Render, Neon, Upstash), set up by the runbook in
+[docs/DEPLOY.md](docs/DEPLOY.md).
 **Cold start:** on the free tier, the first request after the API has been
 idle can take about a minute; the site shows a "waking up" state while it
 does.
